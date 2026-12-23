@@ -1,0 +1,12 @@
+2026-12-21T16:25:42Z
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages occupied by compressor:                 214066.
+Swapins:                                      469776.
+Swapouts:                                     671180.
+vm.swapusage: total = 3072.00M  used = 2087.06M  free = 984.94M  (encrypted)
+2026-12-21T17:45:46Z
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages occupied by compressor:                 252159.
+Swapins:                                      474414.
+Swapouts:                                     672548.
+vm.swapusage: total = 3072.00M  used = 2044.38M  free = 1027.62M  (encrypted)

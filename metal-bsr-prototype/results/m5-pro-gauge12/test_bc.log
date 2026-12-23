@@ -1,0 +1,41 @@
+REJECTED double temporal sign
+REJECTED nonuniform temporal seam
+REJECTED spatial sign
+REJECTED non-SU(3) link
+width=1 dst=even probe=bulk rel_cpu64=6.57582e-08 rel_12vs18=5.67334e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.83169e-07
+width=1 dst=even probe=+x rel_cpu64=6.07208e-08 rel_12vs18=5.25965e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.63143e-07
+width=1 dst=even probe=-x rel_cpu64=6.04036e-08 rel_12vs18=5.26767e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.42573e-07
+width=1 dst=even probe=+y rel_cpu64=6.19223e-08 rel_12vs18=5.29187e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.79159e-07
+width=1 dst=even probe=-y rel_cpu64=6.01295e-08 rel_12vs18=5.6624e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.45756e-07
+width=1 dst=even probe=+z rel_cpu64=5.90724e-08 rel_12vs18=5.21254e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.18307e-07
+width=1 dst=even probe=-z rel_cpu64=6.02219e-08 rel_12vs18=5.21254e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.09081e-07
+width=1 dst=even probe=+t rel_cpu64=5.38368e-08 rel_12vs18=4.40332e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=1.8128e-07
+width=1 dst=even probe=-t rel_cpu64=5.36825e-08 rel_12vs18=4.8602e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=1.40375e-07
+width=1 dst=odd probe=bulk rel_cpu64=6.55346e-08 rel_12vs18=5.75907e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.83548e-07
+width=1 dst=odd probe=+x rel_cpu64=5.85321e-08 rel_12vs18=5.23678e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.45756e-07
+width=1 dst=odd probe=-x rel_cpu64=6.17884e-08 rel_12vs18=5.5178e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.45756e-07
+width=1 dst=odd probe=+y rel_cpu64=6.10742e-08 rel_12vs18=5.39193e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.98023e-07
+width=1 dst=odd probe=-y rel_cpu64=6.27754e-08 rel_12vs18=5.82574e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.67796e-07
+width=1 dst=odd probe=+z rel_cpu64=6.27962e-08 rel_12vs18=5.52391e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.61484e-07
+width=1 dst=odd probe=-z rel_cpu64=5.91264e-08 rel_12vs18=5.29102e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.45756e-07
+width=1 dst=odd probe=+t rel_cpu64=5.09365e-08 rel_12vs18=4.35543e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.14908e-07
+width=1 dst=odd probe=-t rel_cpu64=5.27195e-08 rel_12vs18=4.67454e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=1.49012e-07
+width=3 dst=even probe=bulk rel_cpu64=6.62646e-08 rel_12vs18=5.87777e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.86204e-07
+width=3 dst=even probe=+x rel_cpu64=6.02768e-08 rel_12vs18=5.23696e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.63143e-07
+width=3 dst=even probe=-x rel_cpu64=6.10122e-08 rel_12vs18=5.33541e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.30336e-07
+width=3 dst=even probe=+y rel_cpu64=6.13152e-08 rel_12vs18=5.27128e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.79159e-07
+width=3 dst=even probe=-y rel_cpu64=6.05298e-08 rel_12vs18=5.52338e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.51589e-07
+width=3 dst=even probe=+z rel_cpu64=6.03697e-08 rel_12vs18=5.20321e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.18307e-07
+width=3 dst=even probe=-z rel_cpu64=6.01667e-08 rel_12vs18=5.32897e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.09081e-07
+width=3 dst=even probe=+t rel_cpu64=5.38601e-08 rel_12vs18=4.49893e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=1.90538e-07
+width=3 dst=even probe=-t rel_cpu64=5.36573e-08 rel_12vs18=4.87181e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.38884e-07
+width=3 dst=odd probe=bulk rel_cpu64=6.63279e-08 rel_12vs18=5.84734e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.48098e-07
+width=3 dst=odd probe=+x rel_cpu64=6.00027e-08 rel_12vs18=5.32515e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=4.80548e-07
+width=3 dst=odd probe=-x rel_cpu64=6.03259e-08 rel_12vs18=5.47797e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.02997e-07
+width=3 dst=odd probe=+y rel_cpu64=6.1182e-08 rel_12vs18=5.45961e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=3.14395e-07
+width=3 dst=odd probe=-y rel_cpu64=6.12339e-08 rel_12vs18=5.46653e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.67796e-07
+width=3 dst=odd probe=+z rel_cpu64=6.15611e-08 rel_12vs18=5.49889e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=4.77768e-07
+width=3 dst=odd probe=-z rel_cpu64=5.99454e-08 rel_12vs18=5.25626e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.45756e-07
+width=3 dst=odd probe=+t rel_cpu64=5.14376e-08 rel_12vs18=4.37412e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=2.14908e-07
+width=3 dst=odd probe=-t rel_cpu64=5.30236e-08 rel_12vs18=4.61264e-08 rel_raw_vs_phased_AP=0 rel_expected_sign=0 max_abs=1.79434e-07
+PASS 36 hopping probes, each with periodic, raw AP and prephased AP links

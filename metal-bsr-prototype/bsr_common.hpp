@@ -9,6 +9,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <dispatch/dispatch.h>
 #include <fstream>
@@ -23,6 +24,12 @@
 #include <vector>
 
 namespace MetalCloverEnv {
+
+#ifdef METALCLOVER_M5
+  inline constexpr bool m5_build = true;
+#else
+  inline constexpr bool m5_build = false;
+#endif
 
   using Clock = std::chrono::steady_clock;
   struct Z {
@@ -300,6 +307,15 @@ namespace MetalCloverEnv {
 
   struct MetalRun {
     OperatorWork work;
+    // Read once so that dispatch geometry always matches pipeline selection.
+    const bool block_ldl = [] {
+      const char *value = std::getenv("METALCLOVER_BLOCK_LDL");
+      if (!value)
+        return m5_build;
+      if (std::strcmp(value, "0") && std::strcmp(value, "1"))
+        throw std::runtime_error("METALCLOVER_BLOCK_LDL must be 0 or 1");
+      return value[0] == '1';
+    }();
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     id<MTLLibrary> library;

@@ -30,12 +30,13 @@ namespace MetalCloverEnv {
       }
     }
 
-    template <int Width>
-    inline void site_residual(const CompactClover &c, const D *x, const D *b,
-                              D *residual, uint32_t site, uint32_t r,
-                              double *sums, uint32_t source_tag = 0,
-                              bool zero_source = false) {
-      const uint32_t rhs = c.w.a.p.rhs;
+    // The public API keeps each FP64 spinor contiguous even for GPU tiles.
+    // Its cached path can use a unit stride and address the block by site.
+    template <int Width, bool Cached = false>
+    inline std::array<ComplexVector, 12> site_product(const CompactClover &c,
+                                                      const D *x, uint32_t site,
+                                                      uint32_t r) {
+      const uint32_t rhs = Cached ? 1 : c.w.a.p.rhs;
       std::array<ComplexVector, 12> output{};
 
       // Each (1 +/- gamma_mu) projector has two independent spin components.
@@ -93,8 +94,10 @@ namespace MetalCloverEnv {
           uint32_t row = (spin % 2) * 3 + color;
           auto &out = output[color * 4 + spin];
           for (uint32_t k = 0; k < 6; ++k) {
-            auto a = c.onsite_value(c.parity.parity[site], c.parity.index[site],
-                                    chirality, row, k);
+            auto a = Cached ? c.cached_value(site, chirality, row, k)
+                            : c.onsite_value(c.parity.parity[site],
+                                             c.parity.index[site], chirality,
+                                             row, k);
             auto v = load<Width>(
                 x +
                 (size_t(site) * 12 + (k % 3) * 4 + chirality * 2 + k / 3) *
@@ -106,6 +109,16 @@ namespace MetalCloverEnv {
         }
       }
 
+      return output;
+    }
+
+    template <int Width, bool Cached = false>
+    inline void site_residual(const CompactClover &c, const D *x, const D *b,
+                              D *residual, uint32_t site, uint32_t r,
+                              double *sums, uint32_t source_tag = 0,
+                              bool zero_source = false) {
+      const uint32_t rhs = Cached ? 1 : c.w.a.p.rhs;
+      auto output = site_product<Width, Cached>(c, x, site, r);
       Vector norm = Width == 2 ? vld1q_f64(sums + r)
                                : vsetq_lane_f64(sums[r], vdupq_n_f64(0), 0);
       for (uint32_t component = 0; component < 12; ++component) {

@@ -1,6 +1,6 @@
 CXX := xcrun clang++
 CXXFLAGS := -std=c++17 -O3 -mcpu=apple-m1 -ffp-contract=fast -Wall -Wextra -fobjc-arc -fblocks -DACCELERATE_NEW_LAPACK
-FRAMEWORKS := -framework Metal -framework Foundation -framework Accelerate
+FRAMEWORKS := -framework Metal -framework CoreGraphics -framework Foundation -framework Accelerate
 CHROMA_CONFIG ?= chroma-config
 CHROMA_SOURCE ?=
 
@@ -49,7 +49,7 @@ build/mg_real_tune: mg_real_tune.mm $(wildcard *.hpp) $(wildcard *.metal)
 
 build/metal_memory_limits: metal_memory_limits.mm
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) metal_memory_limits.mm -o $@ -framework Metal -framework Foundation
+	$(CXX) $(CXXFLAGS) metal_memory_limits.mm -o $@ -framework Metal -framework CoreGraphics -framework Foundation
 
 build/performance_chroma: performance_chroma.cc production_bridge.hpp chroma_bridge.hpp
 	test -n "$(CHROMA_SOURCE)"

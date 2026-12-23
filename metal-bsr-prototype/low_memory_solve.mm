@@ -197,7 +197,7 @@ int main(int argc, char **argv) {
       MappedField bridge(prefix + ".bridge");
       if (bridge.bytes != offset + size_t(h.volume()) * 48 * 16)
         throw std::runtime_error("bridge size");
-      LowMemoryClover c(bridge, h, offset, workers);
+      LowMemoryClover c(bridge, h, offset, workers, true, m5_build);
       std::cout << std::setprecision(17);
       size_t bytes = size_t(c.w.a.p.outputs()) * 16;
       {
@@ -214,7 +214,7 @@ int main(int argc, char **argv) {
       for (auto name :
            {"kernels.metal", "bicgstab.metal", "clover.metal",
             "multigrid.metal", "sparse_coarse.metal", "compact_clover.metal",
-            "mg_real_tune.metal", "packed_clover.metal"}) {
+            "mg_real_tune.metal", "packed_clover.metal", "gauge12.metal"}) {
         std::ifstream f(name);
         if (!f)
           throw std::runtime_error("shader missing");
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
         shader += '\n';
       }
       MetalRun metal(shader);
-      CountedSchur op(metal, c);
+      CountedSchur op(metal, c, use_gauge12());
       release(c.links32);
       release(c.oddA32);
       release(c.inverseEven32);

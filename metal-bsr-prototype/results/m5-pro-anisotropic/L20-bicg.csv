@@ -1,0 +1,2 @@
+method,rhs,outer,krylov,seconds,residual_seconds,full_relative,fine_schur_applications,nominal_operator_flops,operator_gflops,fine_flops,coarse_flops,transfer_flops,local_vector_flops
+metal-bicgstab,0,5,1622,90.822922958000007,0.69975612500000006,2.0983356946935445e-14,3244,39284932608000,432.54424465249656,39284686848000,0,0,245760000

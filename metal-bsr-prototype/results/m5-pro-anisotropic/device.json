@@ -1,0 +1,7 @@
+{
+  "max_buffer_length_bytes" : 41747087360,
+  "device" : "Apple M5 Pro",
+  "physical_memory_bytes" : 68719476736,
+  "recommended_max_working_set_bytes" : 55662788608,
+  "has_unified_memory" : true
+}

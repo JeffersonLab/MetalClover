@@ -587,7 +587,8 @@ namespace MetalCloverEnv {
                 1};
       const char *names[] = {
           format == 2
-              ? "mg3_diagonal_ldl_solve"
+              ? (m.block_ldl ? "mg3_diagonal_ldl_solve_block"
+                             : "mg3_diagonal_ldl_solve")
               : (format == 1 ? "mg3_diagonal_hermitian" : "mg3_diagonal"),
           "mg3_restrict",
           "mg3_prolong",
@@ -611,12 +612,15 @@ namespace MetalCloverEnv {
                   std::initializer_list<id<MTLBuffer>> buffers, size_t n) {
       uint64_t fine_n = uint64_t(h.rows) * h.inbs * rhs;
       if (pipe == 0) {
+        // Both LDL pipelines solve a full six-row system per thread.
+        if (diagonal_format == 2 && m.block_ldl)
+          n /= 6;
         uint64_t per = diagonal_format == 2
                            ? 252
                            : (diagonal_format == 1 || h.spin_layout
                                   ? 48
                                   : uint64_t(h.inbs) * 8);
-        m.work.coarse += fine_n * per;
+        m.work.coarse += uint64_t(n) * per;
       } else if (pipe == 1 || pipe == 2) {
         m.work.transfer += fine_n * h.nvec * 8;
         if (pipe == 2)

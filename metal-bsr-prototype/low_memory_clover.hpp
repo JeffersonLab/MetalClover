@@ -50,6 +50,13 @@ namespace MetalCloverEnv {
     MappedField &bridge;
     production::Header header;
     size_t gauge_offset;
+    // The optional M5 cache fits up through 32^3 x 256 on a 64 GiB host.
+    // Use the original regeneration path if the whole cache won't fit.
+    static size_t cache_limit() {
+      return std::min<size_t>(4608ull << 20,
+                              [NSProcessInfo processInfo].physicalMemory / 12);
+    }
+    std::vector<double> onsite_cache;
     void raw_onsite(uint32_t site, D *out) const {
       std::array<CD, 144> cl{};
       for (int mu = 0; mu < 4; ++mu)
@@ -88,7 +95,8 @@ namespace MetalCloverEnv {
           }
     }
     LowMemoryClover(MappedField &bridge, const production::Header &h,
-                    size_t gauge_offset, int threads, bool antiperiodic = true)
+                    size_t gauge_offset, int threads, bool antiperiodic = true,
+                    bool cache_onsite = false)
         : bridge(bridge), header(h), gauge_offset(gauge_offset) {
       if (gauge_offset % alignof(M3))
         throw std::runtime_error("Use an aligned CHRMG003 bridge");
@@ -147,9 +155,14 @@ namespace MetalCloverEnv {
 
       static std::atomic<uint64_t> serial{0};
       generation = ++serial;
-      generated_clover = [this](uint32_t site, D *out) {
-        raw_onsite(site, out);
-      };
+      if (cache_onsite && p.rows <= cache_limit() / (72 * sizeof(double))) {
+        onsite_cache.resize(size_t(p.rows) * 72);
+        packed64 = onsite_cache.data();
+      } else {
+        generated_clover = [this](uint32_t site, D *out) {
+          raw_onsite(site, out);
+        };
+      }
       std::vector<double> pivots(workers, 1e100);
       std::vector<std::string> errors(workers);
       uint32_t slab = w.stride(3) * 8;
@@ -175,6 +188,9 @@ namespace MetalCloverEnv {
                   auto z = raw[ch * 36 + k];
                   block[k] = {z.re, z.im};
                 }
+                if (packed64)
+                  pack_hermitian6(block,
+                                  packed64 + (size_t(site) * 2 + ch) * 36);
                 auto factors = factor_ldl6(block, pivots[worker]);
                 auto &storage = odd ? oddA32 : inverseEven32;
                 pack_hermitian6(factors,
@@ -208,10 +224,54 @@ namespace MetalCloverEnv {
       };
       setup_ms = seconds(start) * 1000;
       std::cout << "LDL_CLOVER seconds=" << setup_ms / 1000
-                << " CPU_FP64_clover=recomputed_from_original_FP64_gauge min_D="
-                << min_pivot << std::endl;
+                << " CPU_FP64_clover="
+                << (packed64 ? "cached_packed"
+                             : "recomputed_from_original_FP64_gauge")
+                << " min_D=" << min_pivot << std::endl;
     }
-    void drop_coefficients() { bridge.drop(); }
+    void apply_full(const D *x, D *y) const {
+      if (!packed64) {
+        apply(x, y, workers, -1, true);
+        return;
+      }
+      chunks(w.a.p.rows, workers, [&](int, uint32_t first, uint32_t last) {
+        for (uint32_t site = first; site < last; ++site) {
+          auto output = compact_fp64::site_product<1, true>(*this, x, site, 0);
+          for (size_t i = 0; i < output.size(); ++i)
+            compact_fp64::store<1>(y + size_t(site) * 12 + i, output[i]);
+        }
+      });
+    }
+    // Reuse the same stencil for the solver's check. Accumulate in worker
+    // order, without rereading the full residual for its norm.
+    double full_residual(const D *x, const D *b, D *out) const {
+      if (!packed64) {
+        apply_full(x, out);
+        for (size_t i = 0; i < w.a.p.outputs(); ++i)
+          out[i] = minus_z(b[i], out[i]);
+        double sum = 0;
+        for (size_t i = 0; i < w.a.p.outputs(); ++i)
+          sum += out[i].re * out[i].re + out[i].im * out[i].im;
+        return std::sqrt(sum);
+      }
+      std::vector<double> sums(workers);
+      chunks(w.a.p.rows, workers,
+             [&](int worker, uint32_t first, uint32_t last) {
+               double sum = 0;
+               for (uint32_t site = first; site < last; ++site)
+                 compact_fp64::site_residual<1, true>(*this, x, b, out, site, 0,
+                                                      &sum);
+               sums[worker] = sum;
+             });
+      double total = 0;
+      for (double sum : sums)
+        total += sum;
+      return std::sqrt(total);
+    }
+    void drop_coefficients() {
+      if (!packed64)
+        bridge.drop();
+    }
   };
 
   inline double streamed_residual(LowMemoryClover &c, MappedField &x,
@@ -231,8 +291,12 @@ namespace MetalCloverEnv {
       chunks(count, workers, [&](int worker, uint32_t first, uint32_t last) {
         double n = 0, ref = 0, error = 0;
         for (uint32_t site = begin + first; site < begin + last; ++site) {
-          compact_fp64::site_residual<1>(c, values, nullptr, out, site, 0, &n,
-                                         tag, probe);
+          if (c.packed64)
+            compact_fp64::site_residual<1, true>(c, values, nullptr, out, site,
+                                                 0, &n, tag, probe);
+          else
+            compact_fp64::site_residual<1>(c, values, nullptr, out, site, 0, &n,
+                                           tag, probe);
           if (probe)
             for (int q = 0; q < 12; ++q) {
               size_t i = size_t(site) * 12 + q;

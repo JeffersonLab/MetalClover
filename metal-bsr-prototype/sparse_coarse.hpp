@@ -291,6 +291,7 @@ namespace MetalCloverEnv {
     id<MTLBuffer> rows, cols, coeff, diag, r, shadow, p, v, t, delta, tmp,
         scaled, partial, second, q;
     std::array<id<MTLComputePipelineState>, 10> pipes;
+    bool tiled_pairs = false;
     struct BP {
       uint32_t components, parts, limit;
       float tolerance2;
@@ -370,6 +371,8 @@ namespace MetalCloverEnv {
         [enc setBuffer:b offset:0 atIndex:j];
         ++j;
       }
+      if (tiled_pairs && pipe == 5 && rhs % 2 == 0 && a.bs == 16)
+        n /= 4; // two adjacent matrix rows and two columns per thread
       bp.stage = sp.mode = mode;
       if (pipe < 5)
         [enc setBytes:&bp length:sizeof(bp) atIndex:j];

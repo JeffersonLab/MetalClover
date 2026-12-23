@@ -276,6 +276,7 @@ namespace MetalCloverEnv {
     id<MTLBuffer> saved, r, w, delta, vcur, zcur, V, Z, partial, coefficients,
         h, partial_norm, norms, factors, y;
     std::array<id<MTLComputePipelineState>, 12> pipes;
+    bool parallel_reduction = false;
     struct Params {
       uint32_t components, parts, k, stage;
     } params;
@@ -284,7 +285,8 @@ namespace MetalCloverEnv {
     std::function<void(int, double)> progress;
     std::function<void(id<MTLBuffer>, id<MTLBuffer>)> blocking_pre;
     GPUGenericFGMRES(uint32_t components, uint32_t rhs, Operator &op,
-                     Preconditioner &pre, uint32_t restart)
+                     Preconditioner &pre, uint32_t restart,
+                     bool half_basis = false)
         : op(op), pre(pre), rhs(rhs), restart(restart),
           n(size_t(components) * rhs) {
       auto alloc = [&](size_t bytes) {
@@ -300,8 +302,9 @@ namespace MetalCloverEnv {
       delta = alloc(n * 8);
       vcur = alloc(n * 8);
       zcur = alloc(n * 8);
-      V = alloc((restart + 1) * n * 8);
-      Z = alloc(restart * n * 8);
+      size_t basis_bytes = n * (half_basis ? 4 : 8);
+      V = alloc((restart + 1) * basis_bytes);
+      Z = alloc(restart * basis_bytes);
       params = {components, (components + 255) / 256, 0, 0};
       partial = alloc(size_t(restart) * params.parts * rhs * 8);
       coefficients = alloc(restart * rhs * 8);
@@ -314,6 +317,18 @@ namespace MetalCloverEnv {
           "gm_init",        "gm_store",   "gm_extract",       "gm_normalize",
           "gm_dots",        "gm_reduce",  "gm_orthogonalize", "gm_norm_partial",
           "gm_norm_reduce", "gm_combine", "clover_subtract",  "mg_scale_add"};
+      if (half_basis) {
+        parallel_reduction = true;
+        names[1] = "hk_store";
+        names[2] = "hk_extract";
+        names[3] = "hk_normalize";
+        names[4] = "hk_dots";
+        names[5] = "fk_reduce";
+        names[6] = "hk_orthogonalize";
+        names[7] = "fk_norm";
+        names[8] = "fk_norm_reduce";
+        names[9] = "hk_combine";
+      }
       auto values = [MTLFunctionConstantValues new];
       [values setConstantValue:&rhs type:MTLDataTypeUInt atIndex:0];
       for (int j = 0; j < 12; ++j) {
@@ -328,6 +343,10 @@ namespace MetalCloverEnv {
             [op.m.device newComputePipelineStateWithFunction:f error:&error];
         if (!pipes[j])
           throw std::runtime_error([[error localizedDescription] UTF8String]);
+        if (half_basis && (j == 5 || j == 8) &&
+            (pipes[j].threadExecutionWidth != 32 ||
+             pipes[j].maxTotalThreadsPerThreadgroup < 128))
+          throw std::runtime_error("unsupported half AMG reduction geometry");
       }
     }
     GPUGenericFGMRES(const CloverSystem &c, Operator &op, Preconditioner &pre,
@@ -343,6 +362,9 @@ namespace MetalCloverEnv {
         ++j;
       }
       [enc setBytes:&params length:sizeof(params) atIndex:j];
+      // A parallel final reduction uses one complete threadgroup per output.
+      if (parallel_reduction && (p == 5 || p == 8))
+        size *= 128;
       [enc dispatchThreads:MTLSizeMake(size, 1, 1)
           threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
       [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];

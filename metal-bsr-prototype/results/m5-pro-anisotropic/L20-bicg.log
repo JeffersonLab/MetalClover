@@ -1,0 +1,15 @@
+LDL_CLOVER seconds=1.18626 CPU_FP64_clover=cached_packed min_D=1.37215
+FP64 original_Chroma_operator_match=1.7847089588873992e-16
+BICG_READY GPU_GiB=2.26708984375
+OUTER method=metal-bicgstab rhs=0 step=1 K=104 fine_S=208 seconds=6.0641836250000001 full_FP64_relative=0.001627023325456512
+INNER BiCGStab K=256 relative=0.0079472043329968552
+OUTER method=metal-bicgstab rhs=0 step=2 K=373 fine_S=746 seconds=20.765047750000001 full_FP64_relative=3.2450471409862557e-06
+INNER BiCGStab K=256 relative=0.029633210071611772
+OUTER method=metal-bicgstab rhs=0 step=3 K=399 fine_S=798 seconds=21.870748291999998 full_FP64_relative=5.6860601965727084e-09
+INNER BiCGStab K=256 relative=0.022349159097702478
+OUTER method=metal-bicgstab rhs=0 step=4 K=397 fine_S=794 seconds=22.288285792 full_FP64_relative=1.0485686446795724e-11
+INNER BiCGStab K=256 relative=0.014917080976177988
+OUTER method=metal-bicgstab rhs=0 step=5 K=349 fine_S=698 seconds=19.834630499999999 full_FP64_relative=2.0983356946935445e-14
+SOLVED method=metal-bicgstab rhs=0 seconds=90.822922958000007 K=1622 fine_S=3244 full_FP64_relative=2.0983356946935445e-14 nominal_operator_GFLOP_per_s=432.54424465249656
+TOTAL_SOLVE method=bicg rhs=1 seconds=90.822922958000007 mean_seconds=90.822922958000007 nominal_operator_flops=39284932608000 nominal_operator_GFLOP_per_s=432.54424465249656
+PASS all full FP64 residuals <=1e-12; original Chroma final verification required; peak_RSS_GiB=5.847991943359375

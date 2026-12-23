@@ -1,3 +1,4 @@
+#include "amg_half.hpp"
 #include "include/metalclover/metalclover.h"
 #include "low_memory_clover.hpp"
 #include "metalclover_shaders.hpp"
@@ -34,6 +35,26 @@ namespace MetalCloverEnv {
     using Coarse = GPUBlockCoarseSolve<BlockMatrix>;
     using CoarseFG = GPUGenericFGMRES<GPUBlockOperator, TunedGPUCycle>;
     using FineFG = GPUGenericFGMRES<GPUCompactSchur, TunedGPUCycle>;
+
+    // The half solver executes these stages in order on a single context.
+    // Share scratch only across disjoint lifetimes, never across RHS.
+    void reuse_half_scratch(CompactDeviceCorrection<FineFG> &corr) {
+      auto &fg = corr.inner;
+      // The full spinor is read before Arnoldi and written after it. V has
+      // room for a full FP32 spinor at restart >= 3.
+      if (fg.V.length >= corr.input.length)
+        corr.input = corr.delta = fg.V;
+      // gm_init copies the reduced source into saved and r before any steps.
+      corr.reduced = fg.w;
+      // r is dead after the first normalization until the residual refresh.
+      fg.vcur = fg.r;
+      // Each V-cycle completes before the Arnoldi matrix product writes w.
+      // After its own Schur product, the cycle can reuse the two hop buffers
+      // for the defect and smoothing correction.
+      fg.pre.work = fg.w;
+      fg.pre.residual = corr.op.temp;
+      fg.pre.smooth = corr.op.inverted;
+    }
   } // namespace
 
   struct Context {
@@ -67,6 +88,7 @@ namespace MetalCloverEnv {
       size_t allocated_bytes = 0;
       BatchWorkspace(Context &context, uint32_t width);
     };
+    std::unique_ptr<HalfAMG> half_amg;
     std::unique_ptr<BatchWorkspace> batch;
     size_t batch_limit = 8;
     metalclover_batch_info batch_info{};
@@ -123,9 +145,16 @@ namespace MetalCloverEnv {
       std::memcpy(gauge->data, links, bytes);
       gauge->drop(0, 0, true);
       c = std::make_unique<LowMemoryClover>(*gauge, h, 0, o.workers,
-                                            o.apply_temporal_antiperiodic != 0);
-      metal = std::make_unique<MetalRun>(metalclover_shader);
-      op = std::make_unique<GPUCompactSchur>(*metal, *c);
+                                            o.apply_temporal_antiperiodic != 0,
+                                            m5_build);
+      const bool mixed = o.method == METALCLOVER_MG && use_half_amg();
+      std::string source = metalclover_shader;
+      if (mixed)
+        source += metalclover_half_shader;
+      metal = std::make_unique<MetalRun>(source);
+      if (mixed && !metal->block_ldl)
+        throw std::runtime_error("half AMG requires METALCLOVER_BLOCK_LDL=1");
+      op = std::make_unique<GPUCompactSchur>(*metal, *c, use_gauge12());
       release_storage(c->links32);
       release_storage(c->oddA32);
       release_storage(c->inverseEven32);
@@ -203,13 +232,20 @@ namespace MetalCloverEnv {
         release_storage(a1->di32);
         release_storage(a2->a32);
         release_storage(a2->di32);
-        mg =
-            std::make_unique<FineFG>(first->rows * 12, 1, *op, *pre, o.restart);
+        if (mixed) {
+          half_amg =
+              std::make_unique<HalfAMG>(*op, *pre, *pre1, *matrix1, *bottom);
+          half_amg->bind(*op, *pre, *pre1, *matrix1, *bottom);
+        }
+        mg = std::make_unique<FineFG>(first->rows * 12, 1, *op, *pre, o.restart,
+                                      mixed);
         mg->blocking_pre = [this](id<MTLBuffer> x, id<MTLBuffer> y) {
           pre->apply_device(x, y);
         };
         mg_correction = std::make_unique<CompactDeviceCorrection<FineFG>>(
             *c, *op, *mg, o.workers);
+        if (mixed)
+          reuse_half_scratch(*mg_correction);
       }
       setup_seconds = seconds(started);
     }
@@ -287,6 +323,27 @@ namespace MetalCloverEnv {
         std::copy_n(odd + i * 12, 12, out + size_t(c->parity.odd[i]) * 12);
       }
     }
+    static double norm(const std::vector<D> &v) {
+      double sum = 0;
+      for (auto z : v)
+        sum += z.re * z.re + z.im * z.im;
+      return std::sqrt(sum);
+    }
+    double residual_norm(bool full, const std::vector<D> &x,
+                         const std::vector<D> &b, std::vector<D> &r,
+                         metalclover_apply64 apply, void *user) {
+      if (apply) {
+        if (apply(user, x.data(), r.data(), x.size()))
+          throw std::runtime_error("external FP64 operator callback failed");
+      } else if (full) {
+        return c->full_residual(x.data(), b.data(), r.data());
+      } else {
+        apply_odd(x.data(), r.data());
+      }
+      for (size_t j = 0; j < x.size(); ++j)
+        r[j] = minus_z(b[j], r[j]);
+      return norm(r);
+    }
     void solve(bool full, const void *bptr, void *xptr, double tolerance,
                int limit, metalclover_apply64 apply, void *user,
                metalclover_solve_info &info, bool acquire_lock = true) {
@@ -301,27 +358,14 @@ namespace MetalCloverEnv {
       std::vector<D> r(n);
       auto before = metal->work;
       auto applications_before = op->applications;
-      auto norm = [](const std::vector<D> &v) {
-        double sum = 0;
-        for (auto z : v)
-          sum += z.re * z.re + z.im * z.im;
-        return std::sqrt(sum);
-      };
       double bnorm = norm(b);
       if (bnorm == 0)
         bnorm = 1;
+      double scale = 0;
       auto check = [&]() {
         auto t = Clock::now();
-        if (apply) {
-          if (apply(user, x.data(), r.data(), n))
-            throw std::runtime_error("external FP64 operator callback failed");
-        } else if (full)
-          c->apply(x.data(), r.data(), options.workers, -1, true);
-        else
-          apply_odd(x.data(), r.data());
-        for (size_t j = 0; j < n; ++j)
-          r[j] = minus_z(b[j], r[j]);
-        info.relative_residual = norm(r) / bnorm;
+        scale = residual_norm(full, x, b, r, apply, user);
+        info.relative_residual = scale / bnorm;
         info.residual_seconds += seconds(t);
         if (!std::isfinite(info.relative_residual))
           throw std::runtime_error("nonfinite FP64 residual");
@@ -335,7 +379,6 @@ namespace MetalCloverEnv {
           const Cx<float> *dx;
           // Normalize before FP32 conversion; otherwise independent RHS scales
           // can underflow FP32 norm reductions near a 1e-12 relative target.
-          double scale = norm(r);
           auto *p = static_cast<Cx<float> *>(
               [(full ? corr.input : corr.reduced) contents]);
           for (size_t j = 0; j < n; ++j)
@@ -419,14 +462,18 @@ namespace MetalCloverEnv {
         coarse->run_device(x, .1, 32);
         pre->copy(coarse->delta, y, size_t(ctx.a1->n) * rhs);
       };
+      if (ctx.half_amg)
+        ctx.half_amg->bind(op, *pre, *pre1, *matrix1, *bottom);
       mg = std::make_unique<FineFG>(ctx.first->rows * 12, rhs, op, *pre,
-                                    ctx.options.restart);
+                                    ctx.options.restart, bool(ctx.half_amg));
       mg->allow_inexact = true;
       mg->blocking_pre = [this](id<MTLBuffer> x, id<MTLBuffer> y) {
         pre->apply_device(x, y);
       };
       mg_correction = std::make_unique<CompactDeviceCorrection<FineFG>>(
           *ctx.c, op, *mg, ctx.options.workers);
+      if (ctx.half_amg)
+        reuse_half_scratch(*mg_correction);
     }
   }
 
@@ -440,7 +487,10 @@ namespace MetalCloverEnv {
     // Keep the old large-volume scalar path viable: batching must fit in the
     // device's recommended budget in addition to the retained scalar graph.
     double per_rhs = double(components / 2) * 8;
-    per_rhs *= options.method == METALCLOVER_MG ? 32 : 12;
+    // Budget for construction, before reuse_half_scratch releases temporary
+    // buffers. Include both Arnoldi and preconditioned directions.
+    const double basis = (2. * options.restart + 1.) * (half_amg ? .5 : 1.);
+    per_rhs *= options.method == METALCLOVER_MG ? 15 + basis : 12;
     if (options.method == METALCLOVER_MG)
       per_rhs += (36. * a1->n + 10. * a2->n) * 8;
     per_rhs *= 1.08; // norm/Arnoldi partials and small allocation padding
@@ -471,7 +521,9 @@ namespace MetalCloverEnv {
       auto started = Clock::now();
       batch.reset();
       size_t before = metal->device.currentAllocatedSize;
-      batch = std::make_unique<BatchWorkspace>(*this, width);
+      @autoreleasepool {
+        batch = std::make_unique<BatchWorkspace>(*this, width);
+      }
       batch->allocated_bytes = metal->device.currentAllocatedSize - before;
       batch_info.workspace_seconds += seconds(started);
     }
@@ -481,11 +533,18 @@ namespace MetalCloverEnv {
     };
     size_t n = size_t(c->w.a.p.rows) * 12 / (full ? 1 : 2);
     std::vector<Field> fields(width);
-    auto norm = [](const std::vector<D> &v) {
-      double sum = 0;
-      for (auto z : v)
-        sum += z.re * z.re + z.im * z.im;
-      return std::sqrt(sum);
+    // In half mode stage the normalized FP32 source immediately after each
+    // FP64 check. Only one full FP64 residual needs to be live at a time.
+    std::vector<D> shared_residual(half_amg ? n : 0);
+    auto stage_column = [&](Cx<float> *dst, uint32_t r, const D *src) {
+      const double scale = fields[r].scale;
+      chunks(uint32_t(n), options.workers,
+             [&](int, uint32_t begin, uint32_t end) {
+               for (size_t q = begin; q < end; ++q)
+                 dst[q * width + r] = src ? Cx<float>{float(src[q].re / scale),
+                                                      float(src[q].im / scale)}
+                                          : Cx<float>{};
+             });
     };
     auto publish = [&](uint32_t r) {
       std::memcpy(xptr[offset + r], fields[r].x.data(), n * sizeof(D));
@@ -496,17 +555,8 @@ namespace MetalCloverEnv {
       auto started = Clock::now();
       auto &f = fields[r];
       auto &out = info[offset + r];
-      if (apply) {
-        if (apply(user, f.x.data(), f.residual.data(), n))
-          throw std::runtime_error(
-              "external FP64 batch operator callback failed");
-      } else if (full)
-        c->apply(f.x.data(), f.residual.data(), options.workers, -1, true);
-      else
-        apply_odd(f.x.data(), f.residual.data());
-      for (size_t j = 0; j < n; ++j)
-        f.residual[j] = minus_z(f.b[j], f.residual[j]);
-      f.scale = norm(f.residual);
+      auto &residual = half_amg ? shared_residual : f.residual;
+      f.scale = residual_norm(full, f.x, f.b, residual, apply, user);
       out.relative_residual = f.scale / f.bnorm;
       out.residual_seconds += seconds(started);
       if (!std::isfinite(out.relative_residual))
@@ -514,12 +564,19 @@ namespace MetalCloverEnv {
       out.converged = out.relative_residual <= tolerance;
       if (out.converged)
         publish(r);
+      else if (half_amg) {
+        auto &corr = *batch->mg_correction;
+        auto *dst = static_cast<Cx<float> *>(
+            [(full ? corr.input : corr.reduced) contents]);
+        stage_column(dst, r, residual.data());
+      }
     };
     for (uint32_t r = 0; r < width; ++r) {
       auto &f = fields[r];
       f.b = copy_field(bptr[offset + r], n);
       f.x = copy_field(xptr[offset + r], n);
-      f.residual.resize(n);
+      if (!half_amg)
+        f.residual.resize(n);
       f.bnorm = norm(f.b);
       if (f.bnorm == 0)
         f.bnorm = 1;
@@ -553,19 +610,24 @@ namespace MetalCloverEnv {
       auto correct = [&](auto &corr) {
         auto *input = static_cast<Cx<float> *>(
             [(full ? corr.input : corr.reduced) contents]);
-        chunks(uint32_t(n), options.workers,
-               [&](int, uint32_t begin, uint32_t end) {
-                 for (size_t q = begin; q < end; ++q)
-                   for (uint32_t r = 0; r < width; ++r) {
-                     auto z = info[offset + r].converged
-                                  ? D{}
-                                  : fields[r].residual[q];
-                     double scale =
-                         info[offset + r].converged ? 1 : fields[r].scale;
-                     input[q * width + r] = {float(z.re / scale),
-                                             float(z.im / scale)};
-                   }
-               });
+        if (half_amg) {
+          for (uint32_t r = 0; r < width; ++r)
+            if (info[offset + r].converged)
+              stage_column(input, r, nullptr);
+        } else
+          chunks(uint32_t(n), options.workers,
+                 [&](int, uint32_t begin, uint32_t end) {
+                   for (size_t q = begin; q < end; ++q)
+                     for (uint32_t r = 0; r < width; ++r) {
+                       auto z = info[offset + r].converged
+                                    ? D{}
+                                    : fields[r].residual[q];
+                       double scale =
+                           info[offset + r].converged ? 1 : fields[r].scale;
+                       input[q * width + r] = {float(z.re / scale),
+                                               float(z.im / scale)};
+                     }
+                 });
         inner = full ? corr.run_prepared(.002, budget)
                      : corr.solve_reduced(.002, budget);
         dx = full ? corr.correction() : corr.odd_correction();
@@ -584,6 +646,20 @@ namespace MetalCloverEnv {
       auto share = [&](uint64_t total, size_t index) {
         return total / active.size() + uint64_t(index < total % active.size());
       };
+      auto update = [&](uint32_t r, size_t q) {
+        auto &f = fields[r];
+        f.x[q].re += f.scale * dx[q * width + r].re;
+        f.x[q].im += f.scale * dx[q * width + r].im;
+      };
+      // Finish every half-mode update before check_field can reuse the
+      // interleaved output buffer for the next set of normalized sources.
+      if (half_amg)
+        chunks(uint32_t(n), options.workers,
+               [&](int, uint32_t begin, uint32_t end) {
+                 for (size_t q = begin; q < end; ++q)
+                   for (auto r : active)
+                     update(r, q);
+               });
       for (size_t k = 0; k < active.size(); ++k) {
         uint32_t r = active[k];
         auto &out = info[offset + r];
@@ -597,11 +673,9 @@ namespace MetalCloverEnv {
         out.fine_schur_applications += dispatches;
         out.krylov_iterations += inner.rhs_iterations[r];
         ++out.outer_iterations;
-        auto &f = fields[r];
-        for (size_t q = 0; q < n; ++q) {
-          f.x[q].re += f.scale * dx[q * width + r].re;
-          f.x[q].im += f.scale * dx[q * width + r].im;
-        }
+        if (!half_amg)
+          for (size_t q = 0; q < n; ++q)
+            update(r, q);
         check_field(r);
       }
     }
@@ -815,7 +889,7 @@ namespace MetalCloverEnv {
         throw std::runtime_error("null apply argument");
       auto v = copy_field(x, size_t(ctx->c->w.a.p.rows) * 12);
       std::vector<D> y(v.size());
-      ctx->c->apply(v.data(), y.data(), ctx->options.workers, -1, true);
+      ctx->c->apply_full(v.data(), y.data());
       std::memcpy(out, y.data(), y.size() * sizeof(D));
     });
   }

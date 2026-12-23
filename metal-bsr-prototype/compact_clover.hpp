@@ -1,4 +1,5 @@
 #pragma once
+#include "gauge12.hpp"
 #include "sparse_coarse.hpp"
 
 namespace MetalCloverEnv {
@@ -36,6 +37,9 @@ namespace MetalCloverEnv {
         }
         return cache.values[ch * 36 + i * 6 + j];
       }
+      return cached_value(site, ch, i, j);
+    }
+    D cached_value(uint32_t site, uint32_t ch, uint32_t i, uint32_t j) const {
       const double *a = packed64 + (size_t(site) * 2 + ch) * 36;
       if (i == j)
         return {a[i], 0};
@@ -379,8 +383,11 @@ namespace MetalCloverEnv {
       uint32_t rows;
       float beta;
     } params;
-    GPUCompactSchur(MetalRun &m, const CompactClover &c)
-        : rhs(c.w.a.p.rhs), m(m), c(c) {
+    bool gauge12, gauge_ap;
+    bool triplet_hop = false;
+    GPUCompactSchur(MetalRun &m, const CompactClover &c, bool compress = false)
+        : rhs(c.w.a.p.rhs), m(m), c(c), gauge12(compress),
+          gauge_ap(c.w.antiperiodic) {
       auto put = [&](const void *p, size_t n) {
         auto b = [m.device newBufferWithLength:std::max(size_t(8), n)
                                        options:MTLResourceStorageModeShared];
@@ -390,7 +397,13 @@ namespace MetalCloverEnv {
           std::memcpy([b contents], p, n);
         return b;
       };
-      links = put(c.links32.data(), c.links32.size() * 8);
+      if (gauge12) {
+        links = put(nullptr, size_t(c.w.a.p.rows) * 24 * sizeof(Cx<float>));
+        gauge_ap = pack_gauge12(c.w, static_cast<Cx<float> *>([links contents]),
+                                c.workers);
+      } else {
+        links = put(c.links32.data(), c.links32.size() * 8);
+      }
       neighbors = put(c.neighbors.data(), c.neighbors.size() * 4);
       inv = put(c.inverseEven32.data(), c.inverseEven32.size() * 8);
       Aodd = put(c.oddA32.data(), c.oddA32.size() * 8);
@@ -412,7 +425,8 @@ namespace MetalCloverEnv {
           oe{shared.oe.rows, size_t(shared.oe.rows) * 12 * width,
              shared.oe.map},
           links(shared.links), neighbors(shared.neighbors), inv(shared.inv),
-          Aodd(shared.Aodd), perms(shared.perms), phases(shared.phases) {
+          Aodd(shared.Aodd), perms(shared.perms), phases(shared.phases),
+          gauge12(shared.gauge12), gauge_ap(shared.gauge_ap) {
       initialize_workspace();
     }
     void initialize_workspace() {
@@ -439,11 +453,16 @@ namespace MetalCloverEnv {
           throw std::runtime_error([[e localizedDescription] UTF8String]);
         return p;
       };
-      hopping = pipe("compact_hop_rect");
-      local = pipe(c.factorized ? "clover_ldl_multiply"
-                                : (c.packed ? "clover_local_hermitian"
-                                            : "clover_local"));
-      local_inverse = c.factorized ? pipe("clover_ldl_solve") : local;
+      hopping = pipe(gauge12 ? "compact_hop_rect12" : "compact_hop_rect");
+      if (c.factorized) {
+        local = pipe(m.block_ldl ? "clover_ldl_multiply_block"
+                                 : "clover_ldl_multiply");
+        local_inverse =
+            pipe(m.block_ldl ? "clover_ldl_solve_block" : "clover_ldl_solve");
+      } else {
+        local = pipe(c.packed ? "clover_local_hermitian" : "clover_local");
+        local_inverse = local;
+      }
       subtract = pipe("clover_subtract");
       gather = pipe("clover_gather");
       scatter = pipe("clover_scatter");
@@ -453,22 +472,36 @@ namespace MetalCloverEnv {
       m.work.fine += uint64_t(h.outputs) * 448;
       struct P {
         uint32_t rows, time_stride, time_extent, antiperiodic;
-      } p{h.rows, c.w.stride(3), c.w.length(3), uint32_t(c.w.antiperiodic)};
+        float spatial_weight;
+      } p{h.rows, c.w.stride(3), c.w.length(3), uint32_t(gauge_ap),
+          float(c.hopping[0])};
       [enc setComputePipelineState:hopping];
       size_t i = 0;
       for (auto b : {links, neighbors, h.map, perms, phases, x, y}) {
         [enc setBuffer:b offset:0 atIndex:i];
         ++i;
       }
-      [enc setBytes:&p length:sizeof(p) atIndex:i];
-      [enc dispatchThreads:MTLSizeMake(h.outputs, 1, 1)
+      const size_t bytes = gauge12 ? sizeof(p) : offsetof(P, spatial_weight);
+      [enc setBytes:&p length:bytes atIndex:i];
+      // Triplet kernels share a projection across the three output colors.
+      const size_t threads =
+          (gauge12 || triplet_hop) ? h.outputs / 3 : h.outputs;
+      [enc dispatchThreads:MTLSizeMake(threads, 1, 1)
           threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
       [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
     }
     void block(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> a,
                id<MTLBuffer> x, id<MTLBuffer> y, float beta = 0) {
-      m.work.fine +=
-          uint64_t(eo.outputs) * (c.factorized ? (beta == 0 ? 252 : 152) : 48);
+      size_t threads = eo.outputs;
+      uint64_t per_thread = 48;
+      if (c.factorized) {
+        // A complete six-row solve or multiply costs 30 complex MACs and
+        // 12 real diagonal operations. Only the scalar multiply skips rows.
+        if (m.block_ldl)
+          threads /= 6;
+        per_thread = m.block_ldl || beta == 0 ? 252 : 152;
+      }
+      m.work.fine += uint64_t(threads) * per_thread;
       if (beta != 0)
         m.work.fine += uint64_t(eo.outputs) * 4;
       params.beta = beta;
@@ -480,7 +513,7 @@ namespace MetalCloverEnv {
         ++i;
       }
       [enc setBytes:&params length:sizeof(params) atIndex:3];
-      [enc dispatchThreads:MTLSizeMake(eo.outputs, 1, 1)
+      [enc dispatchThreads:MTLSizeMake(threads, 1, 1)
           threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
       [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
     }

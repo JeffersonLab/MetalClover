@@ -1,0 +1,42 @@
+LDL_CLOVER seconds=7.23226 CPU_FP64_clover=cached_packed min_D=1.33845
+FP64 original_Chroma_operator_match=1.7849073996667073e-16
+NEAR_NULL candidate=0 K=128 residual_reduction=0.030824255081305898 Sv_over_v=0.053370956643272516 seconds=24.271537791
+NEAR_NULL candidate=1 K=128 residual_reduction=0.031215161714495992 Sv_over_v=0.054996864622902458 seconds=24.558977583000001
+NEAR_NULL candidate=2 K=128 residual_reduction=0.030213433222197938 Sv_over_v=0.052573642397413071 seconds=24.791985457999999
+NEAR_NULL candidate=3 K=128 residual_reduction=0.031345662372586167 Sv_over_v=0.052991145520102118 seconds=24.774455041
+NEAR_NULL candidate=4 K=128 residual_reduction=0.03050583378762806 Sv_over_v=0.052865120577751334 seconds=24.849525916000001
+NEAR_NULL candidate=5 K=128 residual_reduction=0.030843826909205042 Sv_over_v=0.053528810922049599 seconds=24.773399916999999
+NEAR_NULL candidate=6 K=128 residual_reduction=0.030920782399994691 Sv_over_v=0.052404756896701439 seconds=24.780452583999999
+NEAR_NULL candidate=7 K=128 residual_reduction=0.030654219336618944 Sv_over_v=0.053764267243151621 seconds=24.840898583000001
+NEAR_NULL candidate=8 K=128 residual_reduction=0.030954855904931616 Sv_over_v=0.052861699359196351 seconds=24.801142542000001
+NEAR_NULL candidate=9 K=128 residual_reduction=0.030977355214838635 Sv_over_v=0.053270196926845981 seconds=24.816039207999999
+NEAR_NULL candidate=10 K=128 residual_reduction=0.031118914944500729 Sv_over_v=0.053173391976056611 seconds=24.7140275
+NEAR_NULL candidate=11 K=128 residual_reduction=0.030924027957243517 Sv_over_v=0.054268293593564436 seconds=24.725967291
+NEAR_NULL_CARRY generated=13 retained=9 represented_energy=12.861680831205511 fraction=0.98936006393705234
+NEAR_NULL candidate=12 K=128 residual_reduction=0.031331482877752961 Sv_over_v=0.053608936807291847 seconds=27.480996916999999
+NEAR_NULL candidate=13 K=128 residual_reduction=0.030632208364571801 Sv_over_v=0.052810397757250764 seconds=24.818376416
+NEAR_NULL candidate=14 K=128 residual_reduction=0.030873527545435785 Sv_over_v=0.053354319561102474 seconds=25.045004292000002
+NEAR_NULL candidate=15 K=128 residual_reduction=0.030973588544572762 Sv_over_v=0.054277202230537905 seconds=25.237405082999999
+NEAR_NULL_CARRY generated=17 retained=9 represented_energy=16.686693276771937 fraction=0.98962217609998016
+NEAR_NULL candidate=16 K=128 residual_reduction=0.03141264891142731 Sv_over_v=0.052663951353054038 seconds=28.833628707999999
+NEAR_NULL candidate=17 K=128 residual_reduction=0.030197761280290197 Sv_over_v=0.053313606183898896 seconds=26.413150541
+NEAR_NULL candidate=18 K=128 residual_reduction=0.031056217521108896 Sv_over_v=0.053263060491967794 seconds=25.584337999999999
+NEAR_NULL candidate=19 K=128 residual_reduction=0.031048189301394535 Sv_over_v=0.053783637453597849 seconds=25.813253584000002
+NEAR_NULL_CARRY generated=21 retained=9 represented_energy=20.498821764365861 fraction=0.99091824344631574
+NEAR_NULL candidate=20 K=128 residual_reduction=0.031306278776108538 Sv_over_v=0.053120524958636103 seconds=28.615907374999999
+NEAR_NULL candidate=21 K=128 residual_reduction=0.031133130817893307 Sv_over_v=0.054145342209068262 seconds=25.887084417000001
+NEAR_NULL candidate=22 K=128 residual_reduction=0.030868353969610775 Sv_over_v=0.052831349224327293 seconds=25.992013875000001
+NEAR_NULL candidate=23 K=128 residual_reduction=0.031483531733715445 Sv_over_v=0.054770801954736902 seconds=25.906694791
+NEAR_NULL_SVD seconds=615.85007174999998 compression_seconds=3.519568 candidates=24 retained=8 batch=4 pool_columns=13 energy_lower_bound=0.96555071341303556 energy=0.98614378858308105 minimum_energy=0.95355176616624515 minimum_rank_ratio=0.028414488074414608 orthogonality=6.9944050915788618e-15
+BASIS method=near-null-svd seconds=616.19143279100001 fine_S=4272
+COARSE1 seconds=633.87423583299994 dofs=524288
+MG_READY hierarchy_seconds=654.50196508299996 hierarchy_fine_S=4272 GPU_GiB=23.075210571289062 recommended_GiB=51.840011596679688
+OUTER method=metal-mg rhs=0 step=1 K=22 fine_S=69 seconds=15.495575291 full_FP64_relative=0.001562743426817648
+OUTER method=metal-mg rhs=0 step=2 K=44 fine_S=138 seconds=27.839896041999999 full_FP64_relative=2.7974068630727996e-06
+OUTER method=metal-mg rhs=0 step=3 K=46 fine_S=144 seconds=29.532158833 full_FP64_relative=5.3541255137013541e-09
+OUTER method=metal-mg rhs=0 step=4 K=47 fine_S=147 seconds=29.976725999999999 full_FP64_relative=9.2442862051653885e-12
+OUTER method=metal-mg rhs=0 step=5 K=46 fine_S=144 seconds=29.859916209000001 full_FP64_relative=1.8262818237163799e-14
+SOLVED method=metal-mg rhs=0 seconds=132.704303208 K=205 fine_S=642 full_FP64_relative=1.8262818237163799e-14 nominal_operator_GFLOP_per_s=355.63358344318505
+COARSE_STATS calls=205 iterations=1338 at_limit=0 bottom_iterations=9374 bottom_padded=10704 bottom_worst_true=1.1876251359692407
+TOTAL_SOLVE method=mg rhs=1 seconds=132.704303208 mean_seconds=132.704303208 nominal_operator_flops=47194106888192 nominal_operator_GFLOP_per_s=355.63358344318505
+PASS all full FP64 residuals <=1e-12; original Chroma final verification required; peak_RSS_GiB=32.850631713867188

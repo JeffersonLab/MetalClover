@@ -65,6 +65,66 @@ when temporal antiperiodicity is needed; set it to 0 when links already contain
 the boundary condition (or when using unconditioned periodic links). Applying
 the temporal sign twice changes the operator.
 
+### Two-row gauge storage on the fine grid
+
+Set `METALCLOVER_GAUGE12=1` before context creation to store 12 real FP32
+values per forward link in Metal. The default `0` stores 18. The API still
+takes all 18 real FP64 values. This option affects the fine level of both
+BiCGStab and AMG, including array solves. Coarse blocks and the FP64
+residual operator keep their original representations.
+
+Compression requires SU(3) links, periodic space and a uniform real temporal
+boundary sign. Use the following settings for the supplied gauge field.
+
+| Temporal boundary | Input temporal links crossing from the last slice to the first | `apply_temporal_antiperiodic` |
+|---|---|---:|
+| Periodic | Unchanged | 0 |
+| Antiperiodic | Unchanged | 1 |
+| Antiperiodic | Already multiplied by −1 | 0 |
+
+The packer checks both retained row norms, their inner product and the
+discarded row against the conjugated cross product to a tolerance of
+10⁻⁵. It factors out any embedded seam sign before packing. The shader
+applies the effective sign once on either temporal crossing and multiplies
+spatial links by ν/ξ₀ after reconstruction. The compressed path rejects
+inconsistent signs, applying AP twice and links outside the tolerance.
+Use the default representation for other link conventions.
+
+### Mixed-precision AMG on Apple M5
+
+Build with `make -C metal-bsr-prototype M5=1 library`. Set
+`METALCLOVER_AMG_HALF=1` before creating a `METALCLOVER_MG` context.
+The default is `0`. This opt-in requires the block LDL kernels (enabled by
+default in the M5 build, or set `METALCLOVER_BLOCK_LDL=1`) and 32-lane
+SIMD groups. The option applies to the library's scalar and array solves.
+Standalone low-memory drivers and BiCGStab keep their own precision choices.
+The public C ABI and incoming FP64 field formats stay the same.
+
+* Setup builds the original hierarchy. The V-cycle then uses binary16 links
+  and clover factors for its fine-grid products and smoothers. It reconstructs
+  the third SU(3) row using the boundary convention above. The fine FGMRES
+  matrix product and residual refresh use FP32, with all three gauge rows
+  stored unless `METALCLOVER_GAUGE12=1` is also set.
+* Both transfers, both coarse operators and the coarse diagonal inverses use
+  FP16 storage with FP32 multiply-accumulate. The bottom BiCGStab recurrence
+  and all inter-kernel work vectors use FP32.
+* The fine Arnoldi and preconditioned bases use scaled FP16 storage.
+  Reductions and orthogonalization use FP32. The small QR solves and
+  full-system defect correction use FP64. The requested accuracy still
+  applies to the full FP64 residual for full solves.
+
+The FP16 conversion scales vector entries by 256 to preserve small values.
+The inverse scale is applied on readback. Very large intermediate entries
+can overflow. Inspect the status and the achieved relative residual on
+each new field. A failure is reported to the caller without silently
+changing the precision or tolerance.
+
+See the [AMG algorithm and precision table](../metal-bsr-prototype/results/m5-pro-amg-precision/algorithm.md)
+and [M5 Pro measurements](../metal-bsr-prototype/results/m5-pro-amg-fast/README.md)
+for timing, memory and accuracy on three anisotropic fields.
+
+### Right-hand sides and outputs
+
 Each pointer passed to a solve denotes one complete scalar-RHS field. Array
 calls take arrays of field pointers; callers do not pack the GPU's internal
 component-major tile format. Allocate the counts above times `2*sizeof(double)`

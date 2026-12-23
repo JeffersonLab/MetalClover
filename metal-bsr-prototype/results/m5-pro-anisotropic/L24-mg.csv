@@ -1,0 +1,2 @@
+method,rhs,outer,krylov,seconds,residual_seconds,full_relative,fine_schur_applications,nominal_operator_flops,operator_gflops,fine_flops,coarse_flops,transfer_flops,local_vector_flops
+metal-mg,0,5,134,39.394316250000003,1.0797636669999999,1.576317479303599e-14,416,13267329351680,336.78283099227542,8795917910016,4051091587072,394533011456,25786843136

@@ -1,0 +1,38 @@
+PUBLIC L=32 restart=8 null_restart=8
+LDL_CLOVER seconds=5.11301 CPU_FP64_clover=cached_packed min_D=1.33845
+NEAR_NULL candidate=0 K=128 residual_reduction=0.0308243 Sv_over_v=0.053371 seconds=24.0798
+NEAR_NULL candidate=1 K=128 residual_reduction=0.0312152 Sv_over_v=0.0549969 seconds=23.8538
+NEAR_NULL candidate=2 K=128 residual_reduction=0.0302134 Sv_over_v=0.0525736 seconds=24.517
+NEAR_NULL candidate=3 K=128 residual_reduction=0.0313457 Sv_over_v=0.0529911 seconds=24.5961
+NEAR_NULL candidate=4 K=128 residual_reduction=0.0305058 Sv_over_v=0.0528651 seconds=24.8688
+NEAR_NULL candidate=5 K=128 residual_reduction=0.0308438 Sv_over_v=0.0535288 seconds=24.7902
+NEAR_NULL candidate=6 K=128 residual_reduction=0.0309208 Sv_over_v=0.0524048 seconds=24.4505
+NEAR_NULL candidate=7 K=128 residual_reduction=0.0306542 Sv_over_v=0.0537643 seconds=24.2861
+NEAR_NULL candidate=8 K=128 residual_reduction=0.0309549 Sv_over_v=0.0528617 seconds=24.2524
+NEAR_NULL candidate=9 K=128 residual_reduction=0.0309774 Sv_over_v=0.0532702 seconds=24.2502
+NEAR_NULL candidate=10 K=128 residual_reduction=0.0311189 Sv_over_v=0.0531734 seconds=24.2061
+NEAR_NULL candidate=11 K=128 residual_reduction=0.030924 Sv_over_v=0.0542683 seconds=24.2205
+NEAR_NULL_CARRY generated=13 retained=9 represented_energy=12.8617 fraction=0.98936
+NEAR_NULL candidate=12 K=128 residual_reduction=0.0313315 Sv_over_v=0.0536089 seconds=26.9747
+NEAR_NULL candidate=13 K=128 residual_reduction=0.0306322 Sv_over_v=0.0528104 seconds=24.4025
+NEAR_NULL candidate=14 K=128 residual_reduction=0.0308735 Sv_over_v=0.0533543 seconds=24.3778
+NEAR_NULL candidate=15 K=128 residual_reduction=0.0309736 Sv_over_v=0.0542772 seconds=24.3204
+NEAR_NULL_CARRY generated=17 retained=9 represented_energy=16.6867 fraction=0.989622
+NEAR_NULL candidate=16 K=128 residual_reduction=0.0314126 Sv_over_v=0.052664 seconds=27.0645
+NEAR_NULL candidate=17 K=128 residual_reduction=0.0301978 Sv_over_v=0.0533136 seconds=24.3781
+NEAR_NULL candidate=18 K=128 residual_reduction=0.0310562 Sv_over_v=0.0532631 seconds=24.7281
+NEAR_NULL candidate=19 K=128 residual_reduction=0.0310482 Sv_over_v=0.0537836 seconds=25.1684
+NEAR_NULL_CARRY generated=21 retained=9 represented_energy=20.4988 fraction=0.990918
+NEAR_NULL candidate=20 K=128 residual_reduction=0.0313063 Sv_over_v=0.0531205 seconds=27.7913
+NEAR_NULL candidate=21 K=128 residual_reduction=0.0311331 Sv_over_v=0.0541453 seconds=24.8966
+NEAR_NULL candidate=22 K=128 residual_reduction=0.0308684 Sv_over_v=0.0528313 seconds=24.7262
+NEAR_NULL candidate=23 K=128 residual_reduction=0.0314835 Sv_over_v=0.0547708 seconds=24.6951
+NEAR_NULL_SVD seconds=599.167 compression_seconds=3.27062 candidates=24 retained=8 batch=4 pool_columns=13 energy_lower_bound=0.965551 energy=0.986144 minimum_energy=0.953552 minimum_rank_ratio=0.0284145 orthogonality=6.99441e-15
+FIXED restart=8 shared_Metal_GiB=9.43324
+PUBLIC start call=1 width=2
+PUBLIC result call=1 width=2 s/RHS=59.622538833 GFLOP/s=803.385232422 rel=2.15325231697e-14
+FIXED resident_Metal_GiB=22.1195983887
+FIXED restart=3 shared_Metal_GiB=9.43324279785
+PUBLIC start call=2 width=4
+PUBLIC result call=2 width=4 s/RHS=56.090328052 GFLOP/s=1024.16802915 rel=2.18803634158e-14
+FIXED resident_Metal_GiB=27.2766571045

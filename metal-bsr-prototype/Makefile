@@ -1,12 +1,12 @@
 CXX := xcrun clang++
 .DEFAULT_GOAL := all
 CXXFLAGS := -std=c++17 -O3 -mcpu=apple-m1 -ffp-contract=fast -Wall -Wextra -fobjc-arc -fblocks -DACCELERATE_NEW_LAPACK
-FRAMEWORKS := -framework Metal -framework Foundation -framework Accelerate
+FRAMEWORKS := -framework Metal -framework CoreGraphics -framework Foundation -framework Accelerate
 CLANG_FORMAT ?= clang-format
-FORMAT_SOURCES := $(wildcard *.hpp *.cc *.mm *.metal examples/*.cc) include/metalclover/metalclover.h
+FORMAT_SOURCES := $(wildcard *.hpp *.cc *.mm *.metal amg-half/*.metal examples/*.cc) include/metalclover/metalclover.h
 METAL_SOURCES := kernels.metal solve.metal bicgstab.metal evenodd.metal \
 	clover.metal multigrid.metal sparse_coarse.metal compact_clover.metal \
-	mg_real_tune.metal packed_clover.metal
+	mg_real_tune.metal packed_clover.metal gauge12.metal
 
 .PHONY: format format-check metal-check
 format:
@@ -187,14 +187,20 @@ build/perambulator_reader_check: perambulator_reader_check.cc
 
 # Public C ABI: GCC-built Chroma can call the Apple Clang/libc++ dylib.
 PREFIX ?= /usr/local
+ifeq ($(M5),1)
+API_BUILD ?= build/m5
+API_CXXFLAGS = $(filter-out -mcpu=%,$(CXXFLAGS)) -mcpu=apple-m5 -DMETALCLOVER_M5
+else
 API_BUILD ?= build/api
+API_CXXFLAGS = $(CXXFLAGS)
+endif
 METALCLOVER_MACOS_MIN ?= 15.0
-$(API_BUILD)/metalclover_shaders.hpp: embed_shaders.py $(METAL_SOURCES)
+$(API_BUILD)/metalclover_shaders.hpp: embed_shaders.py $(METAL_SOURCES) $(wildcard amg-half/*.metal)
 	mkdir -p $(API_BUILD)
 	python3 embed_shaders.py $@
 
 $(API_BUILD)/libmetalclover.dylib: Makefile metalclover_api.mm include/metalclover/metalclover.h $(wildcard *.hpp) $(API_BUILD)/metalclover_shaders.hpp
-	$(CXX) $(CXXFLAGS) -mmacosx-version-min=$(METALCLOVER_MACOS_MIN) -I$(API_BUILD) -fvisibility=hidden -fvisibility-inlines-hidden -dynamiclib metalclover_api.mm -o $@ $(FRAMEWORKS) -install_name @rpath/libmetalclover.dylib
+	$(CXX) $(API_CXXFLAGS) -mmacosx-version-min=$(METALCLOVER_MACOS_MIN) -I$(API_BUILD) -fvisibility=hidden -fvisibility-inlines-hidden -dynamiclib metalclover_api.mm -o $@ $(FRAMEWORKS) -install_name @rpath/libmetalclover.dylib
 
 .PHONY: library install
 library: $(API_BUILD)/libmetalclover.dylib
@@ -224,3 +230,21 @@ api-example: $(API_BUILD)/multi_rhs
 
 api-example-run: api-example
 	VECLIB_MAXIMUM_THREADS=1 $(API_BUILD)/multi_rhs bicg 5 3
+
+.PHONY: benchmarks
+benchmarks: $(API_BUILD)/fp64_bench $(API_BUILD)/solve_bench
+
+$(API_BUILD)/fp64_bench: fp64_bench.mm Makefile $(wildcard *.hpp)
+	mkdir -p $(API_BUILD)
+	$(CXX) $(API_CXXFLAGS) $< -o $@ $(FRAMEWORKS)
+
+$(API_BUILD)/solve_bench: examples/solve_bench.cc production_bridge.hpp chroma_bridge.hpp lattice_geometry.hpp include/metalclover/metalclover.h $(API_BUILD)/libmetalclover.dylib
+	$(CXX) -std=c++17 -O2 -Wall -Wextra -Iinclude $< -o $@ -L$(API_BUILD) -lmetalclover -Wl,-rpath,"$(abspath $(API_BUILD))"
+
+$(API_BUILD)/low_memory_solve: low_memory_solve.mm Makefile $(wildcard *.hpp) $(METAL_SOURCES)
+	mkdir -p $(API_BUILD)
+	$(CXX) $(API_CXXFLAGS) $< -o $@ $(FRAMEWORKS)
+
+$(API_BUILD)/metal_memory_limits: metal_memory_limits.mm Makefile
+	mkdir -p $(API_BUILD)
+	$(CXX) $(API_CXXFLAGS) $< -o $@ $(FRAMEWORKS)
