@@ -11,7 +11,9 @@ source = '\n'.join((root / name).read_text() for name in names)
 # matrices and transfer weights to float for their multiply-accumulates.
 half = root / 'amg-half'
 extra = '\n'.join((
+    '#ifndef MC_HALF_MATH',
     '#define MC_HALF_MATH 1',
+    '#endif',
     (half / 'fine16.metal').read_text(),
     (half / 'hop.metal').read_text(),
     '#undef MC_HALF_MATH',

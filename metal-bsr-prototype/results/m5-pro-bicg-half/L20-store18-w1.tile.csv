@@ -1,0 +1,2 @@
+L,mode,width,setup_s,workspace_s,solve_s,awake_s,residual_s,seconds_per_rhs,nominal_flops,operator_gflops,active_flops,schur,outer,metal_GiB
+20,store18,1,1.76399525,0,40.168357,40.168359417000005,0.44900808400000003,40.168357,39514669056000,983.72629619877159,39514669056000,3262,6,1.718017578125

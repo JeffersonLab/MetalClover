@@ -2,6 +2,7 @@
 # Run after build.sh from metal-bsr-prototype with the three prepared bridges.
 set -euo pipefail
 export VECLIB_MAXIMUM_THREADS=1 METALCLOVER_BLOCK_LDL=1
+export METALCLOVER_BICGSTAB_MODE=stock METALCLOVER_AMG_HALF=0 METALCLOVER_GAUGE12=0
 export OMP_NUM_THREADS=12 OMPI_MCA_btl=self
 bin=build/m5-bicg-batch
 out=${OUT:-results/m5-pro-bicg-batch}

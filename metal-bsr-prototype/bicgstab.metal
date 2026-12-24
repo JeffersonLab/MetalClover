@@ -44,19 +44,9 @@ kernel void bi_partial(device const float2 *v [[buffer(0)]],
   }
   partial[gid] = sum;
 }
-kernel void bi_scalar(device const float2 *partial [[buffer(0)]],
-                      device const float2 *second [[buffer(1)]],
-                      device float2 *q [[buffer(2)]],
-                      constant BiParams &p [[buffer(3)]],
-                      uint r [[thread_position_in_grid]]) {
-  if (r >= RHS)
-    return;
-  float2 z = 0, w = 0;
-  for (uint k = 0; k < p.parts; ++k) {
-    z += partial[k * RHS + r];
-    if (p.stage == 4)
-      w += second[k * RHS + r];
-  }
+// The optimized and baseline reductions share all per-RHS recurrence logic.
+inline void bi_set_scalar(device float2 *q, constant BiParams &p, uint r,
+                          float2 z, float2 w) {
   if (p.stage == 0) {
     for (uint k = 0; k < 10; ++k)
       q[k * RHS + r] = 0;
@@ -103,6 +93,63 @@ kernel void bi_scalar(device const float2 *partial [[buffer(0)]],
   if (bad) {
     q[8 * RHS + r] = float2(1, 0);
     q[6 * RHS + r] = 0;
+  }
+}
+kernel void bi_scalar(device const float2 *partial [[buffer(0)]],
+                      device const float2 *second [[buffer(1)]],
+                      device float2 *q [[buffer(2)]],
+                      constant BiParams &p [[buffer(3)]],
+                      uint r [[thread_position_in_grid]]) {
+  if (r >= RHS)
+    return;
+  float2 z = 0, w = 0;
+  for (uint k = 0; k < p.parts; ++k) {
+    z += partial[k * RHS + r];
+    if (p.stage == 4)
+      w += second[k * RHS + r];
+  }
+  bi_set_scalar(q, p, r, z, w);
+}
+// Keep partial[part * RHS + r] column-local while neighboring threads read
+// adjacent components. The different FP32 addition order is opt-in.
+kernel void bi_partial_interleaved(device const float2 *v [[buffer(0)]],
+                                   device const float2 *w [[buffer(1)]],
+                                   device float2 *partial [[buffer(2)]],
+                                   constant BiParams &p [[buffer(3)]],
+                                   uint gid [[thread_position_in_grid]]) {
+  if (gid >= p.parts * RHS)
+    return;
+  float2 sum = 0;
+  for (size_t j = gid; j < size_t(p.components) * RHS; j += p.parts * RHS) {
+    float2 a = v[j], b = w[j];
+    sum.x = fma(a.x, b.x, sum.x);
+    sum.x = fma(a.y, b.y, sum.x);
+    sum.y = fma(a.x, b.y, sum.y);
+    sum.y = fma(-a.y, b.x, sum.y);
+  }
+  partial[gid] = sum;
+}
+kernel void bi_scalar_parallel(device const float2 *partial [[buffer(0)]],
+                               device const float2 *second [[buffer(1)]],
+                               device float2 *q [[buffer(2)]],
+                               constant BiParams &p [[buffer(3)]],
+                               uint r [[threadgroup_position_in_grid]],
+                               uint lane [[thread_index_in_threadgroup]]) {
+  // Four SIMD groups per RHS. Only stage 4 has a second dot product.
+  threadgroup float4 tmp[4];
+  float4 sum = 0;
+  for (uint k = lane; k < p.parts; k += 128) {
+    sum.xy += partial[k * RHS + r];
+    if (p.stage == 4)
+      sum.zw += second[k * RHS + r];
+  }
+  sum = simd_sum(sum);
+  if (lane % 32 == 0)
+    tmp[lane / 32] = sum;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (lane == 0) {
+    sum = (tmp[0] + tmp[1]) + (tmp[2] + tmp[3]);
+    bi_set_scalar(q, p, r, sum.xy, sum.zw);
   }
 }
 kernel void bi_direction(device const float2 *r [[buffer(0)]],

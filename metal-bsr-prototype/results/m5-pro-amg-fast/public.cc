@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
     std::vector<unsigned> widths;
     for (int i = 3; i < argc; ++i) {
       auto w = std::stoul(argv[i]);
-      if (w == 0 || w > 8)
+      if (w == 0 || w > 16)
         throw std::runtime_error("experimental width");
       widths.push_back(w);
     }

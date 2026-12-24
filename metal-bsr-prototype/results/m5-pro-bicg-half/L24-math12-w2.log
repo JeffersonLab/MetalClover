@@ -1,0 +1,5 @@
+LDL_CLOVER seconds=3.32173 CPU_FP64_clover=cached_packed min_D=1.33935
+START L=24 mode=math12 width=2 device=Apple M5 Pro setup_s=7.240784958 epoch=1798083537
+INCOMPLETE rhs=0 outer=3 iters=2343 rel=0.000296948690984
+INCOMPLETE rhs=1 outer=3 iters=2512 rel=2.82017424033e-05
+FAIL GPU BiCGStab scalar breakdown

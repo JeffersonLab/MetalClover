@@ -1,0 +1,3 @@
+LDL_CLOVER seconds=0.151857 CPU_FP64_clover=cached_packed min_D=1.40464
+PASS mixed-scale zero/exact/collinear/nonzero-guess GPU tiles=3+2, full/odd FP64 checks, scalar agreement, per-column budgets and batch accounting
+PASS C ABI full/odd/reconstruction, exact guess, budget/tolerance/ABI errors, structured work info; reconstructed_relative=2.63544e-13 solution_agreement=9.95405e-12

@@ -90,6 +90,44 @@ spatial links by ν/ξ₀ after reconstruction. The compressed path rejects
 inconsistent signs, applying AP twice and links outside the tolerance.
 Use the default representation for other link conventions.
 
+### Mixed-precision BiCGStab on Apple M5
+
+Build with `make -C metal-bsr-prototype M5=1 library`. Select
+`METALCLOVER_BICGSTAB_MODE` before creating a `METALCLOVER_BICGSTAB`
+context. The default remains `stock`. The setting covers scalar and array
+solves, both parity hops, clover operations and the GPU reduction and
+reconstruction of a full system. It leaves AMG's bottom solver unchanged.
+
+| Mode | Gauge rows in Metal | Link and LDL† storage | Hopping products and local clover arithmetic |
+|---|---|---|---|
+| `stock` | 3 by default, 2 if `METALCLOVER_GAUGE12=1` | FP32 | FP32 |
+| `fast32` | 3 | FP32 | FP32 |
+| `store18` | 3 | FP16 | FP32 |
+| `store12` | 2 | FP16 | FP32 |
+| `math12` | 2 | FP16 | FP16 with FP32 sums over hops |
+
+The two 12-real modes automatically reconstruct the third row with the
+boundary conventions above. Leave `METALCLOVER_GAUGE12` unset or set it to
+`0` for the full-row controls. Both `fast32` and `store18` reject a
+conflicting `METALCLOVER_GAUGE12=1`. All four tuned modes require block
+LDL† and 32-lane SIMD groups. They share spin projection over three colors,
+parallelize dot reductions and reuse a single FP64 residual across a tile.
+The reduction order can change convergence even in FP32.
+
+BiCGStab vectors, recurrences and reductions use FP32. The full solution
+and the independent defect calculation in the library use FP64. Start with
+`store12` to keep the rounded operator coefficients fixed. The experimental
+`math12` mode also rounds the changing search directions at each product.
+It scales inputs by 256 before conversion and reverses the scale on output.
+Large components can overflow, and extra refinement steps can outweigh the
+faster arithmetic. Check solver status and the final residual for each RHS.
+On the 24³×256 configuration, `math12` reported a scalar breakdown at
+batch widths 2, 4, 6 and 8. The library returns the error without switching
+precision. Use `store12` for the tested multi-RHS configurations.
+
+See the [matched batch measurements](../metal-bsr-prototype/results/m5-pro-bicg-half/README.md)
+for timings, nominal rates and the share of inactive iterations.
+
 ### Mixed-precision AMG on Apple M5
 
 Build with `make -C metal-bsr-prototype M5=1 library`. Set

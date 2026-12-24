@@ -1,0 +1,2 @@
+L,call,width,setup_s,workspace_s,solve_s,seconds_per_rhs,residual_s,nominal_flops,gflops,schur,mean_iterations,max_relative,restart
+32,1,1,636.47296495800003,0,69.701652207999999,69.701652207999999,1.5937493329999999,47221927903232,677.48649289280559,642,205,1.8361403186623109e-14,8

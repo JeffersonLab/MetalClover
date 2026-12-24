@@ -1,0 +1,10 @@
+2026-12-24T01:24:43Z
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages occupied by compressor:                  55849.
+Swapins:                                     2694096.
+Swapouts:                                    3591038.
+2026-12-24T01:29:14Z
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages occupied by compressor:                  49730.
+Swapins:                                     2695486.
+Swapouts:                                    3591038.

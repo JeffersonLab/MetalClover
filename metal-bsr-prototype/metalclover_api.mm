@@ -1,4 +1,4 @@
-#include "amg_half.hpp"
+#include "bicg_half.hpp"
 #include "include/metalclover/metalclover.h"
 #include "low_memory_clover.hpp"
 #include "metalclover_shaders.hpp"
@@ -88,6 +88,7 @@ namespace MetalCloverEnv {
       size_t allocated_bytes = 0;
       BatchWorkspace(Context &context, uint32_t width);
     };
+    BiCGMode bi_mode = BiCGMode::stock;
     std::unique_ptr<HalfAMG> half_amg;
     std::unique_ptr<BatchWorkspace> batch;
     size_t batch_limit = 8;
@@ -149,18 +150,37 @@ namespace MetalCloverEnv {
                                             m5_build);
       const bool mixed = o.method == METALCLOVER_MG && use_half_amg();
       std::string source = metalclover_shader;
-      if (mixed)
+      if (o.method == METALCLOVER_BICGSTAB)
+        bi_mode = bicg_mode();
+      const bool tuned = bi_mode != BiCGMode::stock;
+      bool compress = use_gauge12();
+      if (tuned) {
+        bool two_rows =
+            bi_mode == BiCGMode::store12 || bi_mode == BiCGMode::math12;
+        if (compress && !two_rows)
+          throw std::runtime_error(
+              "requested BiCGStab mode requires 18-real links");
+        compress = two_rows;
+        if (bi_mode != BiCGMode::math12)
+          source += "\n#define MC_HALF_MATH 0\n";
+      }
+      if (mixed || tuned)
         source += metalclover_half_shader;
       metal = std::make_unique<MetalRun>(source);
       if (mixed && !metal->block_ldl)
         throw std::runtime_error("half AMG requires METALCLOVER_BLOCK_LDL=1");
-      op = std::make_unique<GPUCompactSchur>(*metal, *c, use_gauge12());
+      op = std::make_unique<GPUCompactSchur>(*metal, *c, compress);
       release_storage(c->links32);
       release_storage(c->oddA32);
       release_storage(c->inverseEven32);
       c->drop_coefficients();
       if (o.method == METALCLOVER_BICGSTAB) {
-        bi = std::make_unique<GPUBiCGStab>(*metal, c->parity.oe, 1, o.workers);
+        if (tuned) {
+          pack_bicg(*op, bi_mode);
+          bind_bicg(*op, bi_mode);
+        }
+        bi = std::make_unique<GPUBiCGStab>(*metal, c->parity.oe, 1, o.workers,
+                                           tuned);
         bi->encode_override = [this](id<MTLComputeCommandEncoder> e,
                                      id<MTLBuffer> x,
                                      id<MTLBuffer> y) { op->encode(e, x, y); };
@@ -429,8 +449,10 @@ namespace MetalCloverEnv {
       system.p.rhs = rhs;
       system.p.colors = 3;
       system.p.spins = 4;
+      bind_bicg(op, ctx.bi_mode);
       bi = std::make_unique<GPUBiCGStab>(*ctx.metal, system, 1,
-                                         ctx.options.workers);
+                                         ctx.options.workers,
+                                         ctx.bi_mode != BiCGMode::stock);
       bi->allow_inexact = true;
       bi->encode_override = [this](id<MTLComputeCommandEncoder> enc,
                                    id<MTLBuffer> x,
@@ -533,9 +555,10 @@ namespace MetalCloverEnv {
     };
     size_t n = size_t(c->w.a.p.rows) * 12 / (full ? 1 : 2);
     std::vector<Field> fields(width);
-    // In half mode stage the normalized FP32 source immediately after each
+    const bool staged = half_amg || bi_mode != BiCGMode::stock;
+    // In tuned modes stage the normalized FP32 source immediately after each
     // FP64 check. Only one full FP64 residual needs to be live at a time.
-    std::vector<D> shared_residual(half_amg ? n : 0);
+    std::vector<D> shared_residual(staged ? n : 0);
     auto stage_column = [&](Cx<float> *dst, uint32_t r, const D *src) {
       const double scale = fields[r].scale;
       chunks(uint32_t(n), options.workers,
@@ -555,7 +578,7 @@ namespace MetalCloverEnv {
       auto started = Clock::now();
       auto &f = fields[r];
       auto &out = info[offset + r];
-      auto &residual = half_amg ? shared_residual : f.residual;
+      auto &residual = staged ? shared_residual : f.residual;
       f.scale = residual_norm(full, f.x, f.b, residual, apply, user);
       out.relative_residual = f.scale / f.bnorm;
       out.residual_seconds += seconds(started);
@@ -564,18 +587,23 @@ namespace MetalCloverEnv {
       out.converged = out.relative_residual <= tolerance;
       if (out.converged)
         publish(r);
-      else if (half_amg) {
-        auto &corr = *batch->mg_correction;
-        auto *dst = static_cast<Cx<float> *>(
-            [(full ? corr.input : corr.reduced) contents]);
-        stage_column(dst, r, residual.data());
+      else if (staged) {
+        auto stage = [&](auto &corr) {
+          auto *dst = static_cast<Cx<float> *>(
+              [(full ? corr.input : corr.reduced) contents]);
+          stage_column(dst, r, residual.data());
+        };
+        if (batch->mg_correction)
+          stage(*batch->mg_correction);
+        else
+          stage(*batch->bi_correction);
       }
     };
     for (uint32_t r = 0; r < width; ++r) {
       auto &f = fields[r];
       f.b = copy_field(bptr[offset + r], n);
       f.x = copy_field(xptr[offset + r], n);
-      if (!half_amg)
+      if (!staged)
         f.residual.resize(n);
       f.bnorm = norm(f.b);
       if (f.bnorm == 0)
@@ -610,7 +638,7 @@ namespace MetalCloverEnv {
       auto correct = [&](auto &corr) {
         auto *input = static_cast<Cx<float> *>(
             [(full ? corr.input : corr.reduced) contents]);
-        if (half_amg) {
+        if (staged) {
           for (uint32_t r = 0; r < width; ++r)
             if (info[offset + r].converged)
               stage_column(input, r, nullptr);
@@ -651,9 +679,9 @@ namespace MetalCloverEnv {
         f.x[q].re += f.scale * dx[q * width + r].re;
         f.x[q].im += f.scale * dx[q * width + r].im;
       };
-      // Finish every half-mode update before check_field can reuse the
+      // Finish every staged update before check_field can reuse the
       // interleaved output buffer for the next set of normalized sources.
-      if (half_amg)
+      if (staged)
         chunks(uint32_t(n), options.workers,
                [&](int, uint32_t begin, uint32_t end) {
                  for (size_t q = begin; q < end; ++q)
@@ -673,7 +701,7 @@ namespace MetalCloverEnv {
         out.fine_schur_applications += dispatches;
         out.krylov_iterations += inner.rhs_iterations[r];
         ++out.outer_iterations;
-        if (!half_amg)
+        if (!staged)
           for (size_t q = 0; q < n; ++q)
             update(r, q);
         check_field(r);

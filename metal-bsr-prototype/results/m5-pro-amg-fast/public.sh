@@ -3,7 +3,7 @@
 set -euo pipefail
 export METALCLOVER_AMG_HALF=1 METALCLOVER_BLOCK_LDL=1 METALCLOVER_GAUGE12=0
 export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=12 OMPI_MCA_btl=self
-bin=build/m5-amg-half
+bin=${AMG_BIN:-build/m5-amg-half}
 exe="$bin/public"
 if [[ ${FIXED32:-0} == 1 ]]; then
     exe="$bin/fixed32"
@@ -13,7 +13,7 @@ fi
 out=${OUT:-results/m5-pro-amg-fast/public}
 work=${SCRATCH:-$bin}
 mkdir -p "$out" "$work"
-caffeinate -i -w "$$" &
+caffeinate -is -w "$$" &
 L=$1
 shift
 p="$work/L$L"

@@ -19,7 +19,7 @@ namespace MetalCloverEnv {
     static_assert(sizeof(_Float16) == 2);
     auto n = src.length / sizeof(float);
     if (!n || n > UINT32_MAX || n * sizeof(float) != src.length)
-      throw std::runtime_error("invalid AMG coefficient buffer");
+      throw std::runtime_error("invalid half coefficient buffer");
     auto dst = [m.device newBufferWithLength:n * sizeof(_Float16)
                                      options:MTLResourceStorageModeShared];
     if (!dst)
@@ -37,6 +37,24 @@ namespace MetalCloverEnv {
     if (bad)
       throw std::runtime_error("nonfinite half coefficient");
     return dst;
+  }
+
+  inline auto half_pipeline_factory(GPUCompactSchur &op) {
+    auto &m = op.m;
+    auto params = [MTLFunctionConstantValues new];
+    [params setConstantValue:&op.rhs type:MTLDataTypeUInt atIndex:0];
+    return [&m, params](NSString *name) {
+      NSError *error = nil;
+      auto f = [m.library newFunctionWithName:name
+                               constantValues:params
+                                        error:&error];
+      if (!f)
+        throw std::runtime_error([[error localizedDescription] UTF8String]);
+      auto p = [m.device newComputePipelineStateWithFunction:f error:&error];
+      if (!p)
+        throw std::runtime_error([[error localizedDescription] UTF8String]);
+      return p;
+    };
   }
 
   struct HalfAMG {
@@ -80,21 +98,7 @@ namespace MetalCloverEnv {
 
     void bind(GPUCompactSchur &op, TunedGPUCycle &pre, TunedGPUCycle &pre1,
               Matrix &matrix, Matrix &bottom) const {
-      auto &m = op.m;
-      auto params = [MTLFunctionConstantValues new];
-      [params setConstantValue:&op.rhs type:MTLDataTypeUInt atIndex:0];
-      auto pipe = [&](NSString *name) {
-        NSError *error = nil;
-        auto f = [m.library newFunctionWithName:name
-                                 constantValues:params
-                                          error:&error];
-        if (!f)
-          throw std::runtime_error([[error localizedDescription] UTF8String]);
-        auto p = [m.device newComputePipelineStateWithFunction:f error:&error];
-        if (!p)
-          throw std::runtime_error([[error localizedDescription] UTF8String]);
-        return p;
-      };
+      auto pipe = half_pipeline_factory(op);
       // The scalar and batched operators each get their own width-specialized
       // pipelines. Within a width the V-cycle and Arnoldi reuse scratch in
       // order.

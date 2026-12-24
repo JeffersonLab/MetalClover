@@ -212,19 +212,26 @@ namespace MetalCloverEnv {
     } params;
     int chunk, workers;
     bool allow_inexact = false;
+    const bool parallel_reduction;
     uint32_t rhs;
     std::function<void(id<MTLComputeCommandEncoder>, id<MTLBuffer>,
                        id<MTLBuffer>)>
         encode_override;
     id<MTLBuffer> device_initial = nil;
     std::function<void(int, double)> progress;
-    GPUBiCGStab(MetalRun &m, const System &a, int chunk, int workers)
-        : matrix(m, a.p), m(m), chunk(chunk), workers(workers), rhs(a.p.rhs) {
+    GPUBiCGStab(MetalRun &m, const System &a, int chunk, int workers,
+                bool fast_reduce = false)
+        : matrix(m, a.p), m(m), chunk(chunk), workers(workers),
+          parallel_reduction(fast_reduce), rhs(a.p.rhs) {
       params = {a.p.rows * 12, (a.p.rows * 12 + 255) / 256, 0, 0, 0};
       auto values = [MTLFunctionConstantValues new];
       [values setConstantValue:&rhs type:MTLDataTypeUInt atIndex:0];
       const char *names[] = {"bi_partial", "bi_scalar", "bi_direction",
                              "bi_update", "bi_initial"};
+      if (parallel_reduction) {
+        names[0] = "bi_partial_interleaved";
+        names[1] = "bi_scalar_parallel";
+      }
       NSError *error = nil;
       for (int j = 0; j < 5; ++j) {
         auto fn = [m.library
@@ -237,6 +244,10 @@ namespace MetalCloverEnv {
             [m.device newComputePipelineStateWithFunction:fn error:&error];
         if (!pipes[j])
           throw std::runtime_error([[error localizedDescription] UTF8String]);
+        if (parallel_reduction && j == 1 &&
+            (pipes[j].threadExecutionWidth != 32 ||
+             pipes[j].maxTotalThreadsPerThreadgroup < 128))
+          throw std::runtime_error("unsupported BiCGStab reduction geometry");
       }
       auto alloc = [&](size_t bytes) {
         auto b = [m.device newBufferWithLength:bytes
@@ -304,7 +315,9 @@ namespace MetalCloverEnv {
             dispatch(0, {x, y, out}, size_t(params.parts) * rhs);
           };
           auto scalar = [&](uint32_t stage) {
-            dispatch(1, {partial, second, scalars}, rhs, stage);
+            // One whole threadgroup per RHS for the parallel final reduction.
+            dispatch(1, {partial, second, scalars},
+                     parallel_reduction ? 128 * rhs : rhs, stage);
           };
           auto apply = [&](id<MTLBuffer> x, id<MTLBuffer> y) {
             if (encode_override) {

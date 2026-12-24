@@ -1,0 +1,3 @@
+LDL_CLOVER seconds=2.06855 CPU_FP64_clover=cached_packed min_D=1.33935
+START L=24 mode=math12 width=1 device=Apple M5 Pro setup_s=2.840577833 epoch=1798076229
+RESULT L=24 mode=math12 width=1 s/RHS=309.764000208 GFLOP/s=1094.05698974 awake_s=309.764003708 epoch=1798076539
