@@ -56,6 +56,29 @@ four operations/output. A finest odd Schur product therefore counts
 kernels; it is deliberately not the conventional optimized Wilson Dslash
 1320-FLOP convention.
 
+For the M5 **block** LDL kernels a thread handles a full six-component
+chiral block. A solve or multiply costs 252 operations per block, or 504
+per odd site. The nominal hopping convention remains 5376 per destination
+site for all link formats, including triplet kernels and reconstructed links.
+It does not add separate credit for reconstruction. This gives the following
+counts per odd site and resident RHS.
+
+| Operation | Nominal FLOPs |
+|---|---:|
+| Two-hop product `K = H_oe C_e^-1 H_eo` | 2 × 5376 + 504 = 11256 |
+| Full Schur product `S = C_o - K` | 11256 + 504 + 48 = 11808 |
+| Full-source reduction and reconstruction, both combined, fine kernels | 2 × (5376 + 504) = 11760 |
+
+The [simplified fine smoother](results/m5-pro-amg-smoother/README.md)
+substitutes two standalone K products for two S products per V-cycle.
+The two residual differences and post-correction add become one FP32
+sum in the final diagonal solve. This saves 1104 fine and 48 local-vector
+operations per odd site and RHS. Both odd diagonal solves still count in
+`coarse_flops`. The Schur application and dispatch counters include full S
+products only. For single-pass AMG, a fine step therefore counts three full
+products with the standard smoother or one with the simplified smoother,
+plus one full product at each restart refresh in either case.
+
 A dense/coarse complex matrix multiply counts eight operations per matrix
 entry/RHS, including structural entries stored inside each sparse block.
 Diagonal kernels use their stored block dimension. Restriction and

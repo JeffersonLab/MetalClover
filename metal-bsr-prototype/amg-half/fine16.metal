@@ -63,16 +63,19 @@ inline mc16_complex mc16_lower(device const half *f, uint i, uint j) {
 }
 
 // Each thread handles one six-component chiral block in one RHS.
+template <bool sum>
 inline void mc16_ldl_block(device const half *a, device const float2 *x,
                            device float2 *y, uint rows, uint gid, bool solve,
-                           float beta) {
+                           float beta, device const float2 *add) {
   uint block = gid / RHS, site = block / 2, ch = block % 2, r = gid % RHS;
   if (site >= rows)
     return;
   device const half *f = a + size_t(block) * 36;
   mc16_complex v[6], w[6];
-  for (uint i = 0; i < 6; ++i)
-    v[i] = mc16_load(x[ldl6_index(site, ch, r, i)]);
+  for (uint i = 0; i < 6; ++i) {
+    size_t index = ldl6_index(site, ch, r, i);
+    v[i] = mc16_load(sum ? x[index] + add[index] : x[index]);
+  }
   if (solve) {
     // Forward solve with L, diagonal solve with D, backward solve with L†.
     for (uint i = 0; i < 6; ++i) {
@@ -122,7 +125,7 @@ kernel void clover_ldl_multiply_block_fp16(
     device const half *a [[buffer(0)]], device const float2 *x [[buffer(1)]],
     device float2 *y [[buffer(2)]], constant CloverParams &p [[buffer(3)]],
     uint gid [[thread_position_in_grid]]) {
-  mc16_ldl_block(a, x, y, p.rows, gid, false, p.beta);
+  mc16_ldl_block<false>(a, x, y, p.rows, gid, false, p.beta, x);
 }
 
 kernel void clover_ldl_solve_block_fp16(device const half *a [[buffer(0)]],
@@ -130,12 +133,21 @@ kernel void clover_ldl_solve_block_fp16(device const half *a [[buffer(0)]],
                                         device float2 *y [[buffer(2)]],
                                         constant CloverParams &p [[buffer(3)]],
                                         uint gid [[thread_position_in_grid]]) {
-  mc16_ldl_block(a, x, y, p.rows, gid, true, 0);
+  mc16_ldl_block<false>(a, x, y, p.rows, gid, true, 0, x);
 }
 
 kernel void mg3_diagonal_ldl_solve_block_fp16(
     device const half *a [[buffer(0)]], device const float2 *x [[buffer(1)]],
     device float2 *y [[buffer(2)]], constant MG3Params &p [[buffer(3)]],
     uint gid [[thread_position_in_grid]]) {
-  mc16_ldl_block(a, x, y, p.rows, gid, true, 0);
+  mc16_ldl_block<false>(a, x, y, p.rows, gid, true, 0, x);
+}
+
+// Add the original RHS and the two-hop term in FP32, then perform the
+// ordinary scaled half solve without an intermediate global vector.
+kernel void mg3_diagonal_ldl_solve_sum_fp16(
+    device const half *a [[buffer(0)]], device const float2 *x [[buffer(1)]],
+    device const float2 *r [[buffer(2)]], device float2 *y [[buffer(3)]],
+    constant MG3Params &p [[buffer(4)]], uint gid [[thread_position_in_grid]]) {
+  mc16_ldl_block<true>(a, x, y, p.rows, gid, true, 0, r);
 }

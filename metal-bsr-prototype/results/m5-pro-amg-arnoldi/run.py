@@ -57,13 +57,16 @@ def verify(L, field, work, out, rows):
             print("VERIFIED", key, row["mode"], w, flush=True)
 
 
-def sweep(L, out):
+def sweep(L, out, *, binary_dir=BIN, smoother=False):
     name = f"L{L}"
     field = Path("build/field") / name
     out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=BIN, prefix=name+"-") as tmp:
+    with tempfile.TemporaryDirectory(dir=binary_dir, prefix=name+"-") as tmp:
         work = Path(tmp)
-        cmd = [BIN / "sweep", field / "cfg1000.bridge", work / name, *map(str, WIDTHS[L])]
+        cmd = [binary_dir / "sweep"]
+        if smoother:
+            cmd.append("--smoother")
+        cmd.extend([field / "cfg1000.bridge", work / name, *map(str, WIDTHS[L])])
         with (out / f"{name}.log").open("x") as log, (out / f"{name}.vm.csv").open("x") as vm:
             print("epoch,event,call,page_bytes,swapins,swapouts", file=vm)
             snapshot(vm, "SETUP", 0)
@@ -81,7 +84,7 @@ def sweep(L, out):
         with (out / f"{name}.csv").open() as f:
             rows = list(csv.DictReader(f))
         verify(L, field, work, out, rows)
-        if proc.returncode or len(rows) != 3 * len(WIDTHS[L]) + (6 if L == 32 else 2):
+        if proc.returncode or len(rows) != (4 if smoother else 3) * len(WIDTHS[L]) + (6 if L == 32 else 2):
             raise RuntimeError(f"incomplete sweep {name}")
         print("DONE", name, flush=True)
 
@@ -91,7 +94,7 @@ if __name__ == "__main__":
     ap.add_argument("L", type=int, choices=WIDTHS, nargs="+")
     ap.add_argument("--out", type=Path, default=HERE)
     args = ap.parse_args()
-    os.environ.update(METALCLOVER_AMG_HALF="1", METALCLOVER_AMG_MODE="baseline",
+    os.environ.update(METALCLOVER_AMG_HALF="1", METALCLOVER_AMG_MODE="baseline", METALCLOVER_AMG_SMOOTHER="standard",
                       METALCLOVER_BLOCK_LDL="1", METALCLOVER_GAUGE12="0",
                       VECLIB_MAXIMUM_THREADS="1", OMP_NUM_THREADS="12", OMPI_MCA_btl="self")
     for lattice in args.L:

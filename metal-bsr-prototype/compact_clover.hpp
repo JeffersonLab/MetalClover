@@ -531,12 +531,18 @@ namespace MetalCloverEnv {
           threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
       [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
     }
-    void encode(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
-                id<MTLBuffer> y) {
-      ++applications;
+    // K = H_oe C_e^{-1} H_eo. Only the full Schur product counts as
+    // an application. Both paths charge their actual kernels to work.fine.
+    void encode_two_hop(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
+                        id<MTLBuffer> y) {
       hop(enc, eo, x, temp);
       block(enc, inv, temp, inverted);
       hop(enc, oe, inverted, y);
+    }
+    void encode(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
+                id<MTLBuffer> y) {
+      ++applications;
+      encode_two_hop(enc, x, y);
       block(enc, Aodd, x, y, -1);
     }
   };

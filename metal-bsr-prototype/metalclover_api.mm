@@ -90,6 +90,7 @@ namespace MetalCloverEnv {
     };
     BiCGMode bi_mode = BiCGMode::stock;
     AMGMode mg_mode = AMGMode::baseline;
+    bool simple_smoother = false;
     std::unique_ptr<HalfAMG> half_amg;
     std::unique_ptr<BatchWorkspace> batch;
     size_t batch_limit = 8;
@@ -153,8 +154,10 @@ namespace MetalCloverEnv {
       std::string source = metalclover_shader;
       if (o.method == METALCLOVER_BICGSTAB)
         bi_mode = bicg_mode();
-      else
+      else {
         mg_mode = amg_mode(mixed);
+        simple_smoother = simplified_smoother(mixed);
+      }
       const bool tuned = bi_mode != BiCGMode::stock;
       bool compress = use_gauge12();
       if (tuned) {
@@ -258,7 +261,7 @@ namespace MetalCloverEnv {
         if (mixed) {
           half_amg =
               std::make_unique<HalfAMG>(*op, *pre, *pre1, *matrix1, *bottom);
-          half_amg->bind(*op, *pre, *pre1, *matrix1, *bottom);
+          half_amg->bind(*op, *pre, *pre1, *matrix1, *bottom, simple_smoother);
         }
         mg = std::make_unique<FineFG>(first->rows * 12, 1, *op, *pre, o.restart,
                                       mixed);
@@ -493,7 +496,8 @@ namespace MetalCloverEnv {
         pre->copy(coarse->delta, y, size_t(ctx.a1->n) * rhs);
       };
       if (ctx.half_amg)
-        ctx.half_amg->bind(op, *pre, *pre1, *matrix1, *bottom);
+        ctx.half_amg->bind(op, *pre, *pre1, *matrix1, *bottom,
+                           ctx.simple_smoother);
       mg = std::make_unique<FineFG>(ctx.first->rows * 12, rhs, op, *pre,
                                     ctx.options.restart, bool(ctx.half_amg));
       if (ctx.mg_mode != AMGMode::baseline)

@@ -1,0 +1,2 @@
+LDL_CLOVER seconds=0.0915088 CPU_FP64_clover=cached_packed min_D=1.40464
+ERROR simple smoother requires METALCLOVER_AMG_HALF=1

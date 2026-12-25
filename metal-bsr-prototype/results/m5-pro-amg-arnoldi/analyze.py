@@ -44,7 +44,10 @@ def historical(L):
     return known
 
 
-def field(out, L):
+def audit(out, L, *, smoother=False):
+    """Validate individual solves in either the Arnoldi or the paired smoother sweep."""
+    modes = ("one", "simple") if smoother else MODES
+    control = "one" if smoother else "baseline"
     base = out / f"L{L}"
     log = base.with_suffix(".log").read_text()
     check("device=Apple M5 Pro" in log and "FAIL " not in log, base)
@@ -54,12 +57,21 @@ def field(out, L):
     trace = read(base.with_suffix(".restart.csv"))
     grams = read(base.with_suffix(".gram.csv"))
     vm = read(base.with_suffix(".vm.csv"))
-    prior = historical(L)
+    if smoother:
+        prior = {(int(r["width"]), int(r["rhs"])): {r["solution_sha256"]}
+                 for r in read(HERE / f"L{L}.solutions.csv")
+                 if r["mode"] == "one" and r["gram"] == "0"}
+    else:
+        prior = historical(L)
     by_key, hashes, stability = {}, {}, []
     for i, t in enumerate(calls, 1):
         prefix = out / f"L{L}-c{i}"
         w, mode, diagnostic = int(t["width"]), t["mode"], int(t["gram"])
-        key = (w, mode, diagnostic)
+        check(diagnostic in (0, 1), prefix)
+        sample = "gram" if diagnostic else "timed"
+        if smoother and not diagnostic and (w, mode, sample) in by_key:
+            sample = "repeat"
+        key = (w, mode, sample)
         check(int(t["call"]) == i and int(t["L"]) == L and key not in by_key, prefix)
         check(f"RESULT call={i} width={w} mode={mode} gram={diagnostic} " in log, prefix)
         restart = int(t["restart"])
@@ -88,11 +100,11 @@ def field(out, L):
             hashes[key].append(h["solution_sha256"])
         check(max(float(c["relative"]) for c in cs) == float(t["max_relative"]), prefix)
         check(max(int(c["outer"]) for c in cs) == int(t["outer"]) <= 16, prefix)
-        matches = sum(h in prior.get((w, r), ()) for r, h in enumerate(hashes[key])) if mode == "baseline" else ""
+        matches = sum(h in prior.get((w, r), ()) for r, h in enumerate(hashes[key])) if mode == control else ""
 
         rs = for_call(trace, i)
         steps, cycles = int(t["fine_steps"]), int(t["cycles"])
-        check(int(t["schur"]) == 3*steps + cycles and cycles > 0, prefix)
+        check(int(t["schur"]) == (1 if mode == "simple" else 3)*steps + cycles and cycles > 0, prefix)
         used = {(int(r["cycle"]), int(r["rhs"])): int(r["used"]) for r in rs}
         check(len(used) == len(rs) and all(1 <= j <= cycles and 0 <= r < w and
               1 <= k <= restart for (j, r), k in used.items()), prefix)
@@ -116,6 +128,8 @@ def field(out, L):
                       max_chroma=max(float(v["full_relative"]) for v in native),
                       max_qr_relative_gap=max(gaps), restart_checks=len(rs),
                       historical_matches=matches, system_swapout_GiB=swap)
+        if smoother and sample != "timed":
+            check(hashes[key] == hashes[w, mode, "timed"], (prefix, "repeat solution"))
         by_key[key] = result
         gs = for_call(grams, i)
         if not diagnostic:
@@ -123,7 +137,7 @@ def field(out, L):
             continue
 
         # Every component of each nonzero stored Arnoldi column participates.
-        timed = (w, mode, 0)
+        timed = (w, mode, "timed")
         check(len(gs) == len({(v["cycle"], v["rhs"]) for v in gs}) == cycles*w, prefix)
         for v in gs:
             j, r = int(v["cycle"]), int(v["rhs"])
@@ -140,23 +154,29 @@ def field(out, L):
                               max_diag_defect=max(float(v["max_diag_defect"]) for v in gs),
                               max_qr_relative_gap=max(gaps), max_chroma=result["max_chroma"]))
 
-    expected = {(w, m, 0) for w in WIDTHS[L] for m in MODES}
-    expected |= {(w, m, 1) for w in WIDTHS[L] if w == 1 or L == 32 for m in ("two", "one")}
+    samples = ("timed", "repeat") if smoother else ("timed",)
+    expected = {(w, m, sample) for w in WIDTHS[L] for m in modes for sample in samples}
+    expected |= {(w, m, "gram") for w in WIDTHS[L] if w == 1 or L == 32 for m in modes if m != "baseline"}
     check(set(by_key) == expected, set(by_key) ^ expected)
     check(len(solutions) == len(cols) == sum(k[0] for k in expected), L)
+    print(f"{L}³ {len(solutions)} Chroma checks, worst {max(v['max_chroma'] for v in by_key.values()):.4g}")
+    return by_key, sorted(stability, key=lambda v: (v["width"], modes.index(v["mode"])))
+
+
+def field(out, L):
+    by_key, stability = audit(out, L)
     rollup = []
     for w in WIDTHS[L]:
-        b, t, a = [by_key[w, mode, 0] for mode in MODES]
+        b, t, a = [by_key[w, mode, "timed"] for mode in MODES]
         for row in (b, t, a):
             s = row["seconds_per_rhs"]
             row["saved_vs_baseline_pct"] = 100*(1-s/b["seconds_per_rhs"])
             row["saved_vs_two_pct"] = 100*(1-s/t["seconds_per_rhs"])
-            row["speedup_vs_scalar"] = by_key[1, row["mode"], 0]["seconds_per_rhs"]/s
+            row["speedup_vs_scalar"] = by_key[1, row["mode"], "timed"]["seconds_per_rhs"]/s
             rollup.append(row)
         print(f"{L:2d} {w:2d}", *(f"{v['seconds_per_rhs']:7.3f}s {v['gflops']:6.1f}G" for v in (b,t,a)),
               f"one vs baseline {a['saved_vs_baseline_pct']:5.1f}%")
-    print(f"{L}³ {len(solutions)} Chroma checks, worst {max(v['max_chroma'] for v in by_key.values()):.4g}")
-    return rollup, sorted(stability, key=lambda v: (v["width"], MODES.index(v["mode"])))
+    return rollup, stability
 
 
 if __name__ == "__main__":

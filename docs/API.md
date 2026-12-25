@@ -189,6 +189,26 @@ the requested FP64 tolerance independently for every RHS.
 See the [matched batch timings and stability tests](../metal-bsr-prototype/results/m5-pro-amg-arnoldi/README.md)
 for the measured effect of one versus two passes.
 
+### Simplified fine smoother
+
+Set `METALCLOVER_AMG_SMOOTHER=simple` before creating a mixed AMG context to
+use the two-hop form of the fine pre- and post-smoother. The default is
+`standard`. This setting needs `METALCLOVER_AMG_HALF=1` and applies to both
+scalar and array solves. Orthogonalization is selected independently. To
+use the [tested single-pass combination](../metal-bsr-prototype/results/m5-pro-amg-smoother/README.md),
+set the following environment variables for an M5 build.
+
+```sh
+export METALCLOVER_AMG_HALF=1 METALCLOVER_AMG_MODE=one
+export METALCLOVER_AMG_SMOOTHER=simple METALCLOVER_BLOCK_LDL=1 METALCLOVER_GAUGE12=0
+```
+
+With one unit-weight sweep on each side of the coarse correction, the
+preconditioner can skip two odd clover multiplies and fuse the final vector
+sum into the odd diagonal solve. This changes rounding in the half-precision
+preconditioner. The FP32 fine FGMRES operator, residual refreshes and FP64
+acceptance test are unchanged. Check convergence on each new field.
+
 ### Right-hand sides and outputs
 
 Each pointer passed to a solve denotes one complete scalar-RHS field. Array
@@ -353,6 +373,8 @@ including inactive lanes, is apportioned over corrected columns.
 `nominal_operator_gflops`. Use aggregate batch time/work/rate for throughput.
 Fine Schur dispatches are not per-column Krylov iterations. First-use batch
 workspace creation is included in call time and also reported separately.
+The Schur counters count only complete products. Standalone two-hop products
+in the simplified smoother contribute to `fine_flops` and the total work.
 
 `metalclover_setup_seconds(ctx)` reports context setup separately. Nominal
 GFLOP/s counts source-level dispatched operator work, including padded coarse

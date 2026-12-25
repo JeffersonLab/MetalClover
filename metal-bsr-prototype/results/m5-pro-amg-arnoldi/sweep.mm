@@ -35,13 +35,14 @@ namespace {
     ctx.mg.reset();
     ctx.coarse.reset();
     ctx.pre->product = {};
+    ctx.pre->two_hop = {};
     ctx.op->temp = ctx.op->inverted = nil;
     for (auto *p : {ctx.pre.get(), ctx.pre1.get()})
       p->residual = p->work = p->smooth = p->b = p->x = nil;
   }
 
   void run(const std::string &path, const std::string &prefix,
-           const std::vector<unsigned> &widths) {
+           const std::vector<unsigned> &widths, bool smoother) {
     std::ifstream in(path, std::ios::binary);
     auto h = production::read_header(in);
     unsigned L = h.shape[0];
@@ -82,9 +83,10 @@ namespace {
     std::unique_ptr<metalclover_context, decltype(&metalclover_destroy)> owner(
         raw, metalclover_destroy);
     auto &ctx = *raw;
-    if (!ctx.half_amg || ctx.op->gauge12 || ctx.mg_mode != AMGMode::baseline)
-      throw std::runtime_error(
-          "expected original mixed precision AMG at creation");
+    if (!ctx.half_amg || ctx.op->gauge12 ||
+        ctx.mg_mode != (smoother ? AMGMode::one : AMGMode::baseline) ||
+        ctx.simple_smoother != smoother)
+      throw std::runtime_error("unexpected AMG settings at creation");
     std::cout << std::setprecision(12) << "READY L=" << L
               << " device=" << [ctx.metal->device.name UTF8String]
               << " setup_s=" << ctx.setup_seconds << std::endl;
@@ -98,6 +100,11 @@ namespace {
     auto trace =
         table(prefix + ".restart.csv", "call,cycle,rhs,used,qr,refreshed");
     auto gram = table(prefix + ".gram.csv", gram_header);
+    std::ofstream counters;
+    if (smoother)
+      counters =
+          table(prefix + ".work.csv", "call,schur,two_hop,fine,coarse,transfer,"
+                                      "local,n1,n2,level1_products");
     std::vector<std::unique_ptr<MappedField>> sources;
     unsigned call = 0, previous = 0, order = 0;
     const double scale = 1 / std::sqrt(double(n));
@@ -121,7 +128,7 @@ namespace {
       }
       check(metalclover_set_rhs_batch(raw, w));
       ctx.batch.reset();
-      ctx.mg_mode = AMGMode::baseline;
+      ctx.mg_mode = smoother ? AMGMode::one : AMGMode::baseline;
       ctx.options.restart = L == 32 && w == 4 ? 3 : o.restart;
       if (ctx.batch_width(w) != w)
         throw std::runtime_error(
@@ -135,26 +142,43 @@ namespace {
       auto &fg = w == 1 ? *ctx.mg : *ctx.batch->mg;
       auto &pre = w == 1 ? *ctx.pre : *ctx.batch->pre;
       auto &pre1 = w == 1 ? *ctx.pre1 : *ctx.batch->pre1;
+      auto &matrix1 = w == 1 ? *ctx.matrix1 : *ctx.batch->matrix1;
+      if (smoother && (!pre.simplified || !pre.two_hop || !pre.pipes[6]))
+        throw std::runtime_error("missing simple smoother");
       fg.set_fine_arnoldi(true,
-                          false); // compile the tiled pipeline before timing
+                          smoother); // compile the tiled pipeline before timing
       auto prepare_s = seconds(prepare);
-      std::vector<std::string> modes = {"baseline", "two", "one"};
-      std::rotate(modes.begin(), modes.begin() + order++ % 3, modes.end());
+      std::vector<std::string> modes;
+      if (smoother) {
+        // Two paired timings in opposite order. Rotate the first mode too.
+        modes = {"one", "simple"};
+        if (order++ % 2)
+          std::swap(modes[0], modes[1]);
+        modes.push_back(modes[1]);
+        modes.push_back(modes[0]);
+      } else {
+        modes = {"baseline", "two", "one"};
+        std::rotate(modes.begin(), modes.begin() + order++ % 3, modes.end());
+      }
+      const size_t timings = modes.size();
       // Repeat both tuned variants separately with full Gram products. No
       // diagnostic time is included in throughput. Check all 236 MeV widths.
       if (w == 1 || L == 32) {
         modes.push_back("one");
-        modes.push_back("two");
+        modes.push_back(smoother ? "simple" : "two");
       }
       for (size_t j = 0; j < modes.size(); ++j) {
         @autoreleasepool {
           ++call;
-          bool diagnostic = j >= 3;
+          bool diagnostic = j >= timings;
           const auto &mode = modes[j];
           ctx.mg_mode = mode == "baseline" ? AMGMode::baseline
                         : mode == "two"    ? AMGMode::two
                                            : AMGMode::one;
-          fg.set_fine_arnoldi(mode != "baseline", mode == "one");
+          fg.set_fine_arnoldi(mode != "baseline", ctx.mg_mode == AMGMode::one);
+          pre.simplified = mode == "simple";
+          auto level1_before = matrix1.applications,
+               products_before = pre.products;
           std::vector<const void *> b(w);
           std::vector<void *> x(w);
           std::vector<metalclover_solve_info> info(w);
@@ -199,7 +223,7 @@ namespace {
               t.maximum_resident_rhs != w || t.rhs_count != w ||
               !(t.seconds > 0) || t.workspace_seconds != 0)
             throw std::runtime_error("unexpected tile");
-          uint64_t total = 0, fine = 0;
+          uint64_t total = 0, fine = 0, coarse = 0, transfer = 0, local = 0;
           int outer = 0;
           double rel = 0;
           for (unsigned i = 0; i < w; ++i) {
@@ -208,15 +232,28 @@ namespace {
               throw std::runtime_error("FP64 residual");
             total += v.nominal_operator_flops;
             fine += v.fine_flops;
+            coarse += v.coarse_flops;
+            transfer += v.transfer_flops;
+            local += v.local_vector_flops;
             outer = std::max(outer, v.outer_iterations);
             rel = std::max(rel, v.relative_residual);
             columns << call << ',' << i << ',' << seed + i << ','
                     << v.outer_iterations << ',' << v.krylov_iterations << ','
                     << v.relative_residual << '\n';
           }
-          if (total != t.nominal_operator_flops ||
+          auto products = pre.products - products_before;
+          auto two_hop = pre.simplified ? products : 0;
+          if (smoother)
+            counters << call << ',' << t.fine_schur_dispatches << ',' << two_hop
+                     << ',' << fine << ',' << coarse << ',' << transfer << ','
+                     << local << ',' << ctx.a1->n << ',' << ctx.a2->n << ','
+                     << matrix1.applications - level1_before << std::endl;
+          if (products != 2 * (pre.calls - fine_before) ||
+              total != fine + coarse + transfer + local ||
+              total != t.nominal_operator_flops ||
               fine != uint64_t(h.volume() / 2) * w *
-                          (11808 * t.fine_schur_dispatches + 11760 * outer))
+                          (11808 * t.fine_schur_dispatches + 11256 * two_hop +
+                           11760 * outer))
             throw std::runtime_error("work count");
           for (auto r : restarts)
             trace << call << ',' << r.cycle << ',' << r.rhs << ',' << r.used
@@ -251,12 +288,18 @@ namespace {
 int main(int argc, char **argv) {
   @autoreleasepool {
     try {
+      bool smoother = argc > 1 && std::string(argv[1]) == "--smoother";
+      if (smoother) {
+        --argc;
+        ++argv;
+      }
       if (argc < 4)
-        throw std::runtime_error("usage: sweep BRIDGE NEW_PREFIX WIDTH ...");
+        throw std::runtime_error(
+            "usage: sweep [--smoother] BRIDGE NEW_PREFIX WIDTH ...");
       std::vector<unsigned> widths;
       for (int i = 3; i < argc; ++i)
         widths.push_back(std::stoul(argv[i]));
-      run(argv[1], argv[2], widths);
+      run(argv[1], argv[2], widths, smoother);
       return 0;
     } catch (const std::exception &e) {
       std::cerr << "FAIL " << e.what() << std::endl;

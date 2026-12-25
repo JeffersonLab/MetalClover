@@ -546,7 +546,8 @@ namespace MetalCloverEnv {
     uint64_t calls = 0, products = 0;
     id<MTLBuffer> basis, offsets, sites, aggregate, inv, residual, work, smooth,
         b, x;
-    std::array<id<MTLComputePipelineState>, 6> pipes;
+    // Slot 6 is the optional fused sum and fine diagonal solve.
+    std::array<id<MTLComputePipelineState>, 7> pipes{};
     struct Params {
       uint32_t rows, inbs, nvec, coarse, mode, spin;
       float omega;
@@ -611,7 +612,9 @@ namespace MetalCloverEnv {
     void dispatch(id<MTLComputeCommandEncoder> enc, int pipe,
                   std::initializer_list<id<MTLBuffer>> buffers, size_t n) {
       uint64_t fine_n = uint64_t(h.rows) * h.inbs * rhs;
-      if (pipe == 0) {
+      if (pipe == 0 || pipe == 6) {
+        if (pipe == 6)
+          m.work.local_vector += fine_n * 2;
         // Both LDL pipelines solve a full six-row system per thread.
         if (diagonal_format == 2 && m.block_ldl)
           n /= 6;

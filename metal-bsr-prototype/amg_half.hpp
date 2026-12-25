@@ -14,6 +14,18 @@ namespace MetalCloverEnv {
     throw std::runtime_error("METALCLOVER_AMG_HALF must be 0 or 1");
   }
 
+  inline bool simplified_smoother(bool mixed) {
+    const char *s = std::getenv("METALCLOVER_AMG_SMOOTHER");
+    if (!s || !std::strcmp(s, "standard"))
+      return false;
+    if (std::strcmp(s, "simple"))
+      throw std::runtime_error("invalid METALCLOVER_AMG_SMOOTHER");
+    if (!mixed)
+      throw std::runtime_error(
+          "simple smoother requires METALCLOVER_AMG_HALF=1");
+    return true;
+  }
+
   enum class AMGMode { baseline, two, one };
 
   inline AMGMode amg_mode(bool mixed) {
@@ -124,7 +136,7 @@ namespace MetalCloverEnv {
     }
 
     void bind(GPUCompactSchur &op, TunedGPUCycle &pre, TunedGPUCycle &pre1,
-              Matrix &matrix, Matrix &bottom) const {
+              Matrix &matrix, Matrix &bottom, bool simplified) const {
       auto pipe = half_pipeline_factory(op);
       // The scalar and batched operators each get their own width-specialized
       // pipelines. Within a width the V-cycle and Arnoldi reuse scratch in
@@ -147,6 +159,14 @@ namespace MetalCloverEnv {
         fine->encode(enc, x, y);
         ++op.applications; // include preconditioner products in the API count
       };
+      pre.simplified = simplified;
+      if (simplified) {
+        pre.two_hop = [fine](id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
+                             id<MTLBuffer> y) {
+          fine->encode_two_hop(enc, x, y);
+        };
+        pre.pipes[6] = pipe(@"mg3_diagonal_ldl_solve_sum_fp16");
+      }
       pre.pipes[0] = pipe(@"mg3_diagonal_ldl_solve_block_fp16");
       pre1.pipes[0] = pipe(@"mg3_diagonal_fp16");
       pre.pipes[1] = pre1.pipes[1] = pipe(@"mg3_restrict_fp16");

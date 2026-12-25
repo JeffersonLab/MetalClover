@@ -37,6 +37,8 @@ namespace MetalCloverEnv {
     TuneVector vectors;
     int pre_steps = 1, post_steps = 1;
     float omega = 1;
+    bool simplified = false;
+    decltype(product) two_hop;
     TunedGPUCycle(const Transfer &h, MetalRun &m, uint32_t rhs,
                   const std::vector<Cx<float>> &inverse, uint32_t format = 0,
                   const GPUCycle *shared = nullptr)
@@ -58,6 +60,18 @@ namespace MetalCloverEnv {
                 id<MTLBuffer> z) {
       ++calls;
       size_t n = size_t(h.rows) * h.inbs * rhs;
+      if (simplified) {
+        if (!enabled || pre_steps != 1 || post_steps != 1 || omega != 1 ||
+            !two_hop || !pipes[6] || diagonal_format != 2 || !m.block_ldl)
+          throw std::runtime_error("unsupported simplified fine smoother");
+        // S = C_o - K. For z = C_o^{-1}r, r - Sz reduces to Kz.
+        diagonal(e, r, z);
+        two_hop(e, z, work);
+        ++products;
+        dispatch(e, 1, {work, basis, offsets, sites, b},
+                 size_t(h.coarse) * rhs);
+        return;
+      }
       if (pre_steps) {
         diagonal(e, r, z);
         for (int i = 1; i < pre_steps; ++i) {
@@ -81,6 +95,14 @@ namespace MetalCloverEnv {
       size_t n = size_t(h.rows) * h.inbs * rhs;
       if (enabled)
         dispatch(e, 2, {x, basis, aggregate, z}, n);
+      if (simplified) {
+        // With the prolonged correction in z, replace z + C_o^{-1}(r - Sz)
+        // by C_o^{-1}(r + Kz). Keep r intact across both stages.
+        two_hop(e, z, work);
+        ++products;
+        dispatch(e, 6, {inv, work, r, z}, n);
+        return;
+      }
       for (int i = 0; i < post_steps; ++i) {
         if (enabled || pre_steps || i)
           residual_for(e, r, z);
