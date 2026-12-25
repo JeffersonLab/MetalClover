@@ -14,6 +14,33 @@ namespace MetalCloverEnv {
     throw std::runtime_error("METALCLOVER_AMG_HALF must be 0 or 1");
   }
 
+  enum class AMGMode { baseline, two, one };
+
+  inline AMGMode amg_mode(bool mixed) {
+    const char *s = std::getenv("METALCLOVER_AMG_MODE");
+    if (!s || !std::strcmp(s, "baseline"))
+      return AMGMode::baseline;
+    if (!mixed)
+      throw std::runtime_error("tuned AMG requires METALCLOVER_AMG_HALF=1");
+    if (!std::strcmp(s, "two"))
+      return AMGMode::two;
+    if (!std::strcmp(s, "one"))
+      return AMGMode::one;
+    throw std::runtime_error("invalid METALCLOVER_AMG_MODE");
+  }
+
+  // Relax only the anticipated final correction. The normalized Schur
+  // residual is a predictor, so keep the full FP64 check and revert to the
+  // original target for all further corrections if this one misses.
+  inline double correction_target(AMGMode mode, double tol, double worst,
+                                  bool &relaxed) {
+    if (mode == AMGMode::baseline || relaxed)
+      return .002;
+    double target = std::clamp(.5 * tol / worst, .002, .1);
+    relaxed = target > .002;
+    return target;
+  }
+
   inline id<MTLBuffer> half_coefficients(MetalRun &m, id<MTLBuffer> src,
                                          int workers) {
     static_assert(sizeof(_Float16) == 2);

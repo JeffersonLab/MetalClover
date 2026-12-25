@@ -161,6 +161,34 @@ See the [AMG algorithm and precision table](../metal-bsr-prototype/results/m5-pr
 and [M5 Pro measurements](../metal-bsr-prototype/results/m5-pro-amg-fast/README.md)
 for timing, memory and accuracy on three anisotropic fields.
 
+### Fine FGMRES orthogonalization and stopping
+
+Set `METALCLOVER_AMG_MODE` before creating the MG context. Both tuned modes
+require `METALCLOVER_AMG_HALF=1`. The setting applies to scalar and array
+solves. It leaves setup, coarse Arnoldi, the V-cycle and BiCGStab unchanged.
+
+| Mode | Fine projection | Passes | Inner relative target |
+|---|---|---:|---|
+| `baseline` (default) | One basis vector per dot product thread | 2 | 0.002 |
+| `two` | Up to four basis vectors per thread | 2 | Adaptive |
+| `one` | Up to four basis vectors per thread | 1 | Adaptive |
+
+Four-way dots share each FP32 work-vector load across independent basis
+projections of **one** RHS. This works at any batch width. The single-pass
+variant skips reorthogonalization and can lose more orthogonality on
+difficult systems. To retain reorthogonalization with the new kernels, use
+`two`. There is no automatic pass-count change.
+
+For a requested relative tolerance ε and the largest current FP64 relative
+defect ρ among active columns, the adaptive modes use
+`clamp(0.5 × ε / ρ, 0.002, 0.1)` for the inner solve. If a relaxed correction
+misses the goal, subsequent corrections on that tile use 0.002. The solver
+still refreshes the reduced residual in FP32 at every restart and checks
+the requested FP64 tolerance independently for every RHS.
+
+See the [matched batch timings and stability tests](../metal-bsr-prototype/results/m5-pro-amg-arnoldi/README.md)
+for the measured effect of one versus two passes.
+
 ### Right-hand sides and outputs
 
 Each pointer passed to a solve denotes one complete scalar-RHS field. Array

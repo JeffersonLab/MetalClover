@@ -89,6 +89,7 @@ namespace MetalCloverEnv {
       BatchWorkspace(Context &context, uint32_t width);
     };
     BiCGMode bi_mode = BiCGMode::stock;
+    AMGMode mg_mode = AMGMode::baseline;
     std::unique_ptr<HalfAMG> half_amg;
     std::unique_ptr<BatchWorkspace> batch;
     size_t batch_limit = 8;
@@ -152,6 +153,8 @@ namespace MetalCloverEnv {
       std::string source = metalclover_shader;
       if (o.method == METALCLOVER_BICGSTAB)
         bi_mode = bicg_mode();
+      else
+        mg_mode = amg_mode(mixed);
       const bool tuned = bi_mode != BiCGMode::stock;
       bool compress = use_gauge12();
       if (tuned) {
@@ -259,6 +262,8 @@ namespace MetalCloverEnv {
         }
         mg = std::make_unique<FineFG>(first->rows * 12, 1, *op, *pre, o.restart,
                                       mixed);
+        if (mg_mode != AMGMode::baseline)
+          mg->set_fine_arnoldi(true, mg_mode == AMGMode::one);
         mg->blocking_pre = [this](id<MTLBuffer> x, id<MTLBuffer> y) {
           pre->apply_device(x, y);
         };
@@ -391,9 +396,12 @@ namespace MetalCloverEnv {
           throw std::runtime_error("nonfinite FP64 residual");
       };
       check();
+      bool relaxed = false;
       while (info.relative_residual > tolerance && info.outer_iterations < 16 &&
              info.krylov_iterations < limit) {
         int budget = limit - info.krylov_iterations;
+        const double target = correction_target(
+            mg_mode, tolerance, info.relative_residual, relaxed);
         auto correction = [&](auto &corr) {
           InnerInfo inner;
           const Cx<float> *dx;
@@ -404,10 +412,10 @@ namespace MetalCloverEnv {
           for (size_t j = 0; j < n; ++j)
             p[j] = {float(r[j].re / scale), float(r[j].im / scale)};
           if (full) {
-            inner = corr.run_prepared(.002, budget);
+            inner = corr.run_prepared(target, budget);
             dx = corr.correction();
           } else {
-            inner = corr.solve_reduced(.002, budget);
+            inner = corr.solve_reduced(target, budget);
             dx = corr.odd_correction();
           }
           for (size_t j = 0; j < n; ++j) {
@@ -488,6 +496,8 @@ namespace MetalCloverEnv {
         ctx.half_amg->bind(op, *pre, *pre1, *matrix1, *bottom);
       mg = std::make_unique<FineFG>(ctx.first->rows * 12, rhs, op, *pre,
                                     ctx.options.restart, bool(ctx.half_amg));
+      if (ctx.mg_mode != AMGMode::baseline)
+        mg->set_fine_arnoldi(true, ctx.mg_mode == AMGMode::one);
       mg->allow_inexact = true;
       mg->blocking_pre = [this](id<MTLBuffer> x, id<MTLBuffer> y) {
         pre->apply_device(x, y);
@@ -610,6 +620,7 @@ namespace MetalCloverEnv {
         f.bnorm = 1;
       check_field(r);
     }
+    bool relaxed = false;
     for (;;) {
       std::vector<uint32_t> active;
       int budget = limit;
@@ -629,6 +640,11 @@ namespace MetalCloverEnv {
       }
       if (active.empty())
         break;
+      double worst = 0;
+      for (auto r : active)
+        worst = std::max(worst, info[offset + r].relative_residual);
+      const double target =
+          correction_target(mg_mode, tolerance, worst, relaxed);
       if (failed)
         *failed = offset + active.front();
       auto before = metal->work;
@@ -656,8 +672,8 @@ namespace MetalCloverEnv {
                                                float(z.im / scale)};
                      }
                  });
-        inner = full ? corr.run_prepared(.002, budget)
-                     : corr.solve_reduced(.002, budget);
+        inner = full ? corr.run_prepared(target, budget)
+                     : corr.solve_reduced(target, budget);
         dx = full ? corr.correction() : corr.odd_correction();
       };
       if (batch->mg_correction)

@@ -2,6 +2,7 @@
 # Run from metal-bsr-prototype, after build.sh and preparation of the Chroma bridges.
 # Arguments are lattice, width and a list of distinct variant names.
 set -euo pipefail
+export METALCLOVER_AMG_MODE=baseline
 export METALCLOVER_AMG_HALF=0 METALCLOVER_GAUGE12=0 VECLIB_MAXIMUM_THREADS=1 METALCLOVER_BLOCK_LDL=1
 export OMP_NUM_THREADS=12 OMPI_MCA_btl=self
 bin=build/m5-amg-fast

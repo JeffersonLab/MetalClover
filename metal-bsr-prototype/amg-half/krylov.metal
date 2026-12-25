@@ -77,6 +77,33 @@ kernel void hk_dots(device const half2 *stack [[buffer(0)]],
   if (i < p.k * p.parts * RHS)
     partial[i] = fast_dot(stack, w, p, i) / 256.f;
 }
+// Compute up to four basis projections of a single RHS together. Preserve
+// fast_dot's accumulation order and the partial layout expected by fk_reduce.
+kernel void hk_dots_tile(device const half2 *stack [[buffer(0)]],
+                         device const float2 *w [[buffer(1)]],
+                         device float2 *partial [[buffer(2)]],
+                         constant GMParams &p [[buffer(3)]],
+                         uint i [[thread_position_in_grid]]) {
+  const uint n = p.parts * RHS, k = 4 * (i / n), lane = i % n;
+  if (k >= p.k)
+    return;
+  const uint stride = p.components * RHS;
+  float2 z[4] = {float2(0), float2(0), float2(0), float2(0)};
+  for (uint q = lane; q < stride; q += n) {
+    const float2 b = w[q];
+#pragma unroll
+    for (uint j = 0; j < 4; ++j)
+      if (k + j < p.k) {
+        float2 a = float2(stack[size_t(k + j) * stride + q]);
+        z[j].x = fma(a.x, b.x, z[j].x);
+        z[j].x = fma(a.y, b.y, z[j].x);
+        z[j].y = fma(a.x, b.y, z[j].y);
+        z[j].y = fma(-a.y, b.x, z[j].y);
+      }
+  }
+  for (uint j = 0; j < 4 && k + j < p.k; ++j)
+    partial[(k + j) * n + lane] = z[j] / 256.f;
+}
 kernel void fk_dots(device const float2 *stack [[buffer(0)]],
                     device const float2 *w [[buffer(1)]],
                     device float2 *partial [[buffer(2)]],

@@ -1,0 +1,33 @@
+QDP use OpenMP threading. We have 12 threads
+Affinity reporting not implemented for this architecture
+Initialize done
+u0 is 1
+Lattice initialized:
+  problem size = 20 20 20 256
+  layout size = 10 20 20 256
+  logical machine size = 1 1 1 1
+  subgrid size = 20 20 20 256
+  total number of nodes = 1
+  total volume = 2048000
+  subgrid volume = 2048000
+Initializing QDPDefaultAllocator.
+Finished init of RNG
+Finished lattice layout
+NATIVE original_UnprecCloverLinOp probe_relative=0
+CHECK rhs=0 method=metal-mg original_full_FP64_relative=4.6037592093151647e-13
+CHECK rhs=1 method=metal-mg original_full_FP64_relative=4.7880228664710636e-13
+CHECK rhs=2 method=metal-mg original_full_FP64_relative=3.5375338421248165e-13
+CHECK rhs=3 method=metal-mg original_full_FP64_relative=4.6387291540081455e-13
+CHECK rhs=4 method=metal-mg original_full_FP64_relative=3.1356571387153356e-13
+CHECK rhs=5 method=metal-mg original_full_FP64_relative=4.1545183498692424e-13
+CHECK rhs=6 method=metal-mg original_full_FP64_relative=3.44510357945516e-13
+CHECK rhs=7 method=metal-mg original_full_FP64_relative=3.6486557408562242e-13
+CHECK rhs=8 method=metal-mg original_full_FP64_relative=4.2720694326555495e-13
+CHECK rhs=9 method=metal-mg original_full_FP64_relative=3.4872663086662319e-13
+CHECK rhs=10 method=metal-mg original_full_FP64_relative=3.9474738501917722e-13
+CHECK rhs=11 method=metal-mg original_full_FP64_relative=3.2297954387428504e-13
+CHECK rhs=12 method=metal-mg original_full_FP64_relative=4.5214665104672732e-13
+CHECK rhs=13 method=metal-mg original_full_FP64_relative=3.9439691944580551e-13
+CHECK rhs=14 method=metal-mg original_full_FP64_relative=4.2644570234923606e-13
+CHECK rhs=15 method=metal-mg original_full_FP64_relative=3.8886974087019841e-13
+PASS original Chroma FP64 verification peak_RSS_GiB=10.199111938476562

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exercise default and tuned paths with mixed scales, exact solutions and tails.
 set -euo pipefail
+export METALCLOVER_AMG_MODE=baseline
 export VECLIB_MAXIMUM_THREADS=1 METALCLOVER_BLOCK_LDL=1 METALCLOVER_GAUGE12=0
 out=${OUT:-results/m5-pro-bicg-half}/tests
 mkdir -p "$out"

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Use a small local Chroma bridge to exercise scalar, odd, array, and error cases.
 set -euo pipefail
+export METALCLOVER_AMG_MODE=baseline
 export METALCLOVER_BLOCK_LDL=1 VECLIB_MAXIMUM_THREADS=1
 out=${OUT:-results/m5-pro-amg-fast/public}
 mkdir -p "$out"

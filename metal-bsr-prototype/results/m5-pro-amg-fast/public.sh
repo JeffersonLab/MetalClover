@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run from metal-bsr-prototype, after build_public.sh.
 set -euo pipefail
+export METALCLOVER_AMG_MODE=baseline
 export METALCLOVER_AMG_HALF=1 METALCLOVER_BLOCK_LDL=1 METALCLOVER_GAUGE12=0
 export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=12 OMPI_MCA_btl=self
 bin=${AMG_BIN:-build/m5-amg-half}

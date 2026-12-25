@@ -94,8 +94,14 @@ namespace MetalCloverEnv {
     }
   };
 
+  // Per-column restart diagnostics. Both residuals are relative to the
+  // initial reduced residual of this solve, before any restarts.
+  using ResidualObserver =
+      std::function<void(uint32_t, uint32_t, double, double)>;
+
   template <class Backend>
-  InnerInfo fgmres_iterations(Backend &b, double tol, int limit) {
+  InnerInfo fgmres_iterations(Backend &b, double tol, int limit,
+                              const ResidualObserver &observe = {}) {
     auto initial = b.current_norms(), current = initial;
     SmallQR qr(b.rhs, b.restart);
     std::vector<int> counts(b.rhs);
@@ -134,6 +140,16 @@ namespace MetalCloverEnv {
       }
       b.combine(k, qr.solution(k));
       current = b.refresh();
+      if (observe)
+        for (uint32_t r = 0; r < b.rhs; ++r) {
+          // A column can converge before the final step of this batch.
+          uint32_t used = uint32_t(qr.used[r]);
+          if (used && initial[r] > 0) {
+            auto g = qr.g[size_t(r) * (qr.m + 1) + used];
+            observe(r, used, std::abs(g) / std::sqrt(double(initial[r])),
+                    std::sqrt(double(current[r]) / initial[r]));
+          }
+        }
       if (b.progress && total % 64 == 0) {
         double worst = 0;
         for (uint32_t r = 0; r < b.rhs; ++r)
@@ -276,6 +292,9 @@ namespace MetalCloverEnv {
     id<MTLBuffer> saved, r, w, delta, vcur, zcur, V, Z, partial, coefficients,
         h, partial_norm, norms, factors, y;
     std::array<id<MTLComputePipelineState>, 12> pipes;
+    id<MTLComputePipelineState> single_dot = nil, tiled_dot = nil;
+    bool tiled_dots = false;
+    uint32_t orthogonalization_passes = 2;
     bool parallel_reduction = false;
     struct Params {
       uint32_t components, parts, k, stage;
@@ -284,6 +303,8 @@ namespace MetalCloverEnv {
     bool allow_inexact = false;
     std::function<void(int, double)> progress;
     std::function<void(id<MTLBuffer>, id<MTLBuffer>)> blocking_pre;
+    std::function<void(uint32_t)> observe_basis;
+    ResidualObserver observe_residual;
     GPUGenericFGMRES(uint32_t components, uint32_t rhs, Operator &op,
                      Preconditioner &pre, uint32_t restart,
                      bool half_basis = false)
@@ -329,30 +350,46 @@ namespace MetalCloverEnv {
         names[8] = "fk_norm_reduce";
         names[9] = "hk_combine";
       }
-      auto values = [MTLFunctionConstantValues new];
-      [values setConstantValue:&rhs type:MTLDataTypeUInt atIndex:0];
       for (int j = 0; j < 12; ++j) {
-        NSError *error = nil;
-        auto f = [op.m.library
-            newFunctionWithName:[NSString stringWithUTF8String:names[j]]
-                 constantValues:values
-                          error:&error];
-        if (!f)
-          throw std::runtime_error([[error localizedDescription] UTF8String]);
-        pipes[j] =
-            [op.m.device newComputePipelineStateWithFunction:f error:&error];
-        if (!pipes[j])
-          throw std::runtime_error([[error localizedDescription] UTF8String]);
+        pipes[j] = pipeline(names[j]);
         if (half_basis && (j == 5 || j == 8) &&
             (pipes[j].threadExecutionWidth != 32 ||
              pipes[j].maxTotalThreadsPerThreadgroup < 128))
           throw std::runtime_error("unsupported half AMG reduction geometry");
       }
+      if (half_basis)
+        single_dot = pipes[4];
     }
     GPUGenericFGMRES(const CloverSystem &c, Operator &op, Preconditioner &pre,
                      uint32_t restart)
         : GPUGenericFGMRES(c.parity.oe.p.rows * 12, c.w.a.p.rhs, op, pre,
                            restart) {}
+    id<MTLComputePipelineState> pipeline(const char *name) {
+      auto values = [MTLFunctionConstantValues new];
+      [values setConstantValue:&rhs type:MTLDataTypeUInt atIndex:0];
+      NSError *error = nil;
+      auto f =
+          [op.m.library newFunctionWithName:[NSString stringWithUTF8String:name]
+                             constantValues:values
+                                      error:&error];
+      if (!f)
+        throw std::runtime_error([[error localizedDescription] UTF8String]);
+      auto p = [op.m.device newComputePipelineStateWithFunction:f error:&error];
+      if (!p)
+        throw std::runtime_error([[error localizedDescription] UTF8String]);
+      return p;
+    }
+    // Only fine mixed-precision Arnoldi uses the packed basis kernels.
+    // Keep both pipelines available when comparing modes at a fixed width.
+    void set_fine_arnoldi(bool tiled, bool one_pass) {
+      if (!single_dot)
+        throw std::runtime_error("fine Arnoldi options require half bases");
+      if (tiled && !tiled_dot)
+        tiled_dot = pipeline("hk_dots_tile");
+      pipes[4] = tiled ? tiled_dot : single_dot;
+      tiled_dots = tiled;
+      orthogonalization_passes = one_pass ? 1 : 2;
+    }
     void dispatch(id<MTLComputeCommandEncoder> enc, int p,
                   std::initializer_list<id<MTLBuffer>> bs, size_t size) {
       [enc setComputePipelineState:pipes[p]];
@@ -422,9 +459,10 @@ namespace MetalCloverEnv {
         op.encode(enc, zcur, w);
         ++fine_calls;
         params.k = k + 1;
-        for (uint32_t pass = 0; pass < 2; ++pass) {
+        size_t groups = tiled_dots ? k / 4 + 1 : k + 1;
+        for (uint32_t pass = 0; pass < orthogonalization_passes; ++pass) {
           params.stage = pass;
-          dispatch(enc, 4, {V, w, partial}, size_t(k + 1) * params.parts * rhs);
+          dispatch(enc, 4, {V, w, partial}, groups * params.parts * rhs);
           dispatch(enc, 5, {partial, coefficients, h}, size_t(k + 1) * rhs);
           dispatch(enc, 6, {V, coefficients, w}, n);
         }
@@ -436,6 +474,8 @@ namespace MetalCloverEnv {
       }
     }
     void combine(uint32_t k, const std::vector<Cx<float>> &values) {
+      if (observe_basis)
+        observe_basis(k);
       std::memcpy([y contents], values.data(), values.size() * 8);
       params.k = k;
       @autoreleasepool {
@@ -464,7 +504,7 @@ namespace MetalCloverEnv {
         dispatch(enc, 0, {input, saved, r, delta}, n);
         finish(cmd, enc);
       }
-      return fgmres_iterations(*this, tol, limit);
+      return fgmres_iterations(*this, tol, limit, observe_residual);
     }
     const Cx<float> *correction() const {
       return static_cast<Cx<float> *>([delta contents]);
