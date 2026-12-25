@@ -89,8 +89,9 @@ clang-format to **23.1.5**, the version used to format the current sources.
 [GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests, and
 manual dispatches. It checks formatting on Ubuntu and builds all 19 standalone
 Objective-C++ programs on an Apple Silicon `macos-15` runner with Xcode 16.4.
-It also compiles all ten Metal shader files offline using `make -C
-metal-bsr-prototype metal-check`; this does not require GPU execution.
+It also runs `make metal-check` to compile the standalone shaders and the
+mixed-precision AMG shaders offline. You can run this check from the repo
+root or `metal-bsr-prototype/` without a GPU.
 
 CI covers the standalone build. Native Chroma/QDP++ adapters require a separate
 installation, and the real-field residual checks and performance studies require

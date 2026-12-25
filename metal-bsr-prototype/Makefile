@@ -7,6 +7,7 @@ FORMAT_SOURCES := $(wildcard *.hpp *.cc *.mm *.metal amg-half/*.metal examples/*
 METAL_SOURCES := kernels.metal solve.metal bicgstab.metal evenodd.metal \
 	clover.metal multigrid.metal sparse_coarse.metal compact_clover.metal \
 	mg_real_tune.metal packed_clover.metal gauge12.metal
+EMBEDDED_SHADER_INPUTS := embed_shaders.py $(METAL_SOURCES) $(wildcard amg-half/*.metal)
 
 .PHONY: format format-check metal-check
 format:
@@ -15,14 +16,18 @@ format:
 format-check:
 	$(CLANG_FORMAT) --style=file --dry-run --Werror $(FORMAT_SOURCES)
 
-# Compile the shader fragments together, in dependency order, without a GPU.
-metal-check: build/standalone-shaders.air
+# Compile both the standalone programs' shaders and the mixed AMG library.
+metal-check: build/standalone-shaders.air build/mixed-amg-shaders.air
 
 build/standalone-shaders.metal: $(METAL_SOURCES)
 	mkdir -p build
 	cat $(METAL_SOURCES) > $@
 
-build/standalone-shaders.air: build/standalone-shaders.metal
+build/mixed-amg-shaders.metal: $(EMBEDDED_SHADER_INPUTS)
+	mkdir -p build
+	python3 embed_shaders.py --mixed-source $@
+
+build/%.air: build/%.metal
 	xcrun -sdk macosx metal -std=metal3.0 -c $< -o $@
 
 build/metal_three_level: three_level.mm $(wildcard *.hpp) $(wildcard *.metal)
@@ -195,7 +200,7 @@ API_BUILD ?= build/api
 API_CXXFLAGS = $(CXXFLAGS)
 endif
 METALCLOVER_MACOS_MIN ?= 15.0
-$(API_BUILD)/metalclover_shaders.hpp: embed_shaders.py $(METAL_SOURCES) $(wildcard amg-half/*.metal)
+$(API_BUILD)/metalclover_shaders.hpp: $(EMBEDDED_SHADER_INPUTS)
 	mkdir -p $(API_BUILD)
 	python3 embed_shaders.py $@
 

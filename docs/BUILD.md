@@ -97,12 +97,16 @@ arguments and input formats; `all` does not build every optional native tool.
 
 ## Checks
 
-Formatting and offline shader compilation do not require a numerical GPU run:
+Run these checks from the repository root without a GPU.
 
 ```sh
 make format-check CLANG_FORMAT=clang-format
-make -C metal-bsr-prototype metal-check
+make metal-check
 ```
+
+`make metal-check` runs the offline Metal compiler on the standalone shaders
+and the same mixed-precision AMG source that the library assembles at runtime.
+It also works from `metal-bsr-prototype/`.
 
 Selected numerical checks (require GPU access) are:
 

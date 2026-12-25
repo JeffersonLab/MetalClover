@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Embed the runtime Metal library so an installed dylib needs no source tree."""
+"""Generate the embedded shader header or the mixed AMG source for offline checks."""
+import argparse
 from pathlib import Path
-import sys
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--mixed-source', action='store_true',
+                    help='emit the Metal source used by mixed-precision AMG')
+parser.add_argument('output', type=Path)
+args = parser.parse_args()
+
 names = ('kernels.metal','bicgstab.metal','clover.metal','multigrid.metal',
          'sparse_coarse.metal','compact_clover.metal','mg_real_tune.metal',
          'packed_clover.metal','gauge12.metal')
@@ -23,9 +30,15 @@ extra = '\n'.join((
     (half / 'krylov.metal').read_text(),
     '#undef MC_HALF_MATH',
 ))
+# Preserve the exact strings concatenated by the mixed AMG context.
+source = '\n' + source
+extra = '\n' + extra + '\n'
 assert ')MC_SHADER"' not in source + extra
-Path(sys.argv[1]).write_text(
-    'namespace MetalCloverEnv {\n'
-    'static const char metalclover_shader[] = R"MC_SHADER(\n' + source + ')MC_SHADER";\n'
-    'static const char metalclover_half_shader[] = R"MC_SHADER(\n' + extra + '\n)MC_SHADER";\n'
-    '} // namespace MetalCloverEnv\n')
+if args.mixed_source:
+    args.output.write_text(source + extra)
+else:
+    args.output.write_text(
+        'namespace MetalCloverEnv {\n'
+        'static const char metalclover_shader[] = R"MC_SHADER(' + source + ')MC_SHADER";\n'
+        'static const char metalclover_half_shader[] = R"MC_SHADER(' + extra + ')MC_SHADER";\n'
+        '} // namespace MetalCloverEnv\n')
