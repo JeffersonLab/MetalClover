@@ -14,16 +14,18 @@ namespace MetalCloverEnv {
     throw std::runtime_error("METALCLOVER_AMG_HALF must be 0 or 1");
   }
 
-  inline bool simplified_smoother(bool mixed) {
+  enum class AMGSmoother { standard, simple, both };
+
+  inline AMGSmoother amg_smoother(bool mixed) {
     const char *s = std::getenv("METALCLOVER_AMG_SMOOTHER");
     if (!s || !std::strcmp(s, "standard"))
-      return false;
-    if (std::strcmp(s, "simple"))
+      return AMGSmoother::standard;
+    if (std::strcmp(s, "simple") && std::strcmp(s, "both"))
       throw std::runtime_error("invalid METALCLOVER_AMG_SMOOTHER");
     if (!mixed)
-      throw std::runtime_error(
-          "simple smoother requires METALCLOVER_AMG_HALF=1");
-    return true;
+      throw std::runtime_error(std::string(s) +
+                               " smoother requires METALCLOVER_AMG_HALF=1");
+    return !std::strcmp(s, "simple") ? AMGSmoother::simple : AMGSmoother::both;
   }
 
   enum class AMGMode { baseline, two, one };
@@ -136,7 +138,7 @@ namespace MetalCloverEnv {
     }
 
     void bind(GPUCompactSchur &op, TunedGPUCycle &pre, TunedGPUCycle &pre1,
-              Matrix &matrix, Matrix &bottom, bool simplified) const {
+              Matrix &matrix, Matrix &bottom, AMGSmoother smoother) const {
       auto pipe = half_pipeline_factory(op);
       // The scalar and batched operators each get their own width-specialized
       // pipelines. Within a width the V-cycle and Arnoldi reuse scratch in
@@ -159,8 +161,8 @@ namespace MetalCloverEnv {
         fine->encode(enc, x, y);
         ++op.applications; // include preconditioner products in the API count
       };
-      pre.simplified = simplified;
-      if (simplified) {
+      pre.simplified = smoother != AMGSmoother::standard;
+      if (pre.simplified) {
         pre.two_hop = [fine](id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
                              id<MTLBuffer> y) {
           fine->encode_two_hop(enc, x, y);
@@ -169,6 +171,23 @@ namespace MetalCloverEnv {
       }
       pre.pipes[0] = pipe(@"mg3_diagonal_ldl_solve_block_fp16");
       pre1.pipes[0] = pipe(@"mg3_diagonal_fp16");
+      pre1.simplified = smoother == AMGSmoother::both;
+      if (pre1.simplified) {
+        // The sorted BSR pattern has one diagonal block per row. Its
+        // position need not be the first entry, including at a seam.
+        for (uint32_t i = 0; i < matrix.a.rows; ++i) {
+          auto d = matrix.a.diagonal[i];
+          if (d < matrix.a.row[i] || d >= matrix.a.row[i + 1] ||
+              matrix.a.col[d] != i)
+            throw std::runtime_error("missing coarse diagonal block");
+        }
+        matrix.pipes[10] = pipe(@"fast_sc_smooth");
+        pre1.coarse_residual = [&matrix](id<MTLComputeCommandEncoder> enc,
+                                         id<MTLBuffer> x, id<MTLBuffer> y,
+                                         id<MTLBuffer> r) {
+          matrix.smooth_product(enc, x, y, r);
+        };
+      }
       pre.pipes[1] = pre1.pipes[1] = pipe(@"mg3_restrict_fp16");
       pre.pipes[2] = pre1.pipes[2] = pipe(@"mg3_prolong_fp16");
       matrix.pipes[5] = bottom.pipes[5] = pipe(@"fast_sc_apply");

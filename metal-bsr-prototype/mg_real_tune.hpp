@@ -39,6 +39,9 @@ namespace MetalCloverEnv {
     float omega = 1;
     bool simplified = false;
     decltype(product) two_hop;
+    std::function<void(id<MTLComputeCommandEncoder>, id<MTLBuffer>,
+                       id<MTLBuffer>, id<MTLBuffer>)>
+        coarse_residual;
     TunedGPUCycle(const Transfer &h, MetalRun &m, uint32_t rhs,
                   const std::vector<Cx<float>> &inverse, uint32_t format = 0,
                   const GPUCycle *shared = nullptr)
@@ -61,12 +64,20 @@ namespace MetalCloverEnv {
       ++calls;
       size_t n = size_t(h.rows) * h.inbs * rhs;
       if (simplified) {
+        bool supported =
+            coarse_residual
+                ? diagonal_format == 0
+                : two_hop && pipes[6] && diagonal_format == 2 && m.block_ldl;
         if (!enabled || pre_steps != 1 || post_steps != 1 || omega != 1 ||
-            !two_hop || !pipes[6] || diagonal_format != 2 || !m.block_ldl)
-          throw std::runtime_error("unsupported simplified fine smoother");
-        // S = C_o - K. For z = C_o^{-1}r, r - Sz reduces to Kz.
+            !supported)
+          throw std::runtime_error("unsupported simplified smoother");
+        // For A = D + E and z = D^{-1}r, r - Az reduces to -Ez.
+        // On the odd Schur grid -E is exactly the two-hop term.
         diagonal(e, r, z);
-        two_hop(e, z, work);
+        if (coarse_residual)
+          coarse_residual(e, z, work, nil);
+        else
+          two_hop(e, z, work);
         ++products;
         dispatch(e, 1, {work, basis, offsets, sites, b},
                  size_t(h.coarse) * rhs);
@@ -96,11 +107,16 @@ namespace MetalCloverEnv {
       if (enabled)
         dispatch(e, 2, {x, basis, aggregate, z}, n);
       if (simplified) {
-        // With the prolonged correction in z, replace z + C_o^{-1}(r - Sz)
-        // by C_o^{-1}(r + Kz). Keep r intact across both stages.
-        two_hop(e, z, work);
+        // Return D^{-1}(r - Ez). Combine r with -Ez once per component
+        // in the coarse product or the fine LDL solve, respectively.
+        if (coarse_residual) {
+          coarse_residual(e, z, work, r);
+          diagonal(e, work, z);
+        } else {
+          two_hop(e, z, work);
+          dispatch(e, 6, {inv, work, r, z}, n);
+        }
         ++products;
-        dispatch(e, 6, {inv, work, r, z}, n);
         return;
       }
       for (int i = 0; i < post_steps; ++i) {

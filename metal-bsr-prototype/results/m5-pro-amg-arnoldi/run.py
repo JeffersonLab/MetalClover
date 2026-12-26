@@ -57,15 +57,15 @@ def verify(L, field, work, out, rows):
             print("VERIFIED", key, row["mode"], w, flush=True)
 
 
-def sweep(L, out, *, binary_dir=BIN, smoother=False):
+def sweep(L, out, *, binary_dir=BIN, smoother=False, coarse=False):
     name = f"L{L}"
     field = Path("build/field") / name
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=binary_dir, prefix=name+"-") as tmp:
         work = Path(tmp)
         cmd = [binary_dir / "sweep"]
-        if smoother:
-            cmd.append("--smoother")
+        if smoother or coarse:
+            cmd.append("--coarse" if coarse else "--smoother")
         cmd.extend([field / "cfg1000.bridge", work / name, *map(str, WIDTHS[L])])
         with (out / f"{name}.log").open("x") as log, (out / f"{name}.vm.csv").open("x") as vm:
             print("epoch,event,call,page_bytes,swapins,swapouts", file=vm)
@@ -84,7 +84,7 @@ def sweep(L, out, *, binary_dir=BIN, smoother=False):
         with (out / f"{name}.csv").open() as f:
             rows = list(csv.DictReader(f))
         verify(L, field, work, out, rows)
-        if proc.returncode or len(rows) != (4 if smoother else 3) * len(WIDTHS[L]) + (6 if L == 32 else 2):
+        if proc.returncode or len(rows) != (4 if smoother or coarse else 3) * len(WIDTHS[L]) + (6 if L == 32 else 2):
             raise RuntimeError(f"incomplete sweep {name}")
         print("DONE", name, flush=True)
 

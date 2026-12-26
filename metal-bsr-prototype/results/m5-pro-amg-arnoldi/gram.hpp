@@ -6,15 +6,18 @@ namespace MetalCloverEnv {
   inline constexpr const char *gram_header =
       "call,cycle,rhs,k,active,pairs,max_offdiag,max_diag_defect";
 
-  // Untimed diagnostics only. Read the exact scaled half2 columns used in
-  // Arnoldi after their producing command buffer has completed. Sample whole
-  // cycles rather than a subset of lattice sites or component pairs.
+  // Untimed diagnostics only. Read the scaled fine half2 or coarse float2
+  // columns in Arnoldi after their producing command buffer has completed.
+  // Sample whole cycles rather than a subset of lattice sites or component
+  // pairs.
+  template <typename Scalar = _Float16>
   inline void record_gram(std::ostream &out, int call, int cycle, uint32_t k,
                           uint32_t rhs, uint32_t components, const void *V) {
     if (!V || !components || !rhs || !k || k > 12 || rhs > 16)
-      throw std::runtime_error("invalid fine Arnoldi basis shape");
+      throw std::runtime_error("invalid Arnoldi basis shape");
     using Entry = std::complex<double>;
-    const auto *half = static_cast<const _Float16 *>(V);
+    const auto *data = static_cast<const Scalar *>(V);
+    constexpr double scale = std::is_same_v<Scalar, _Float16> ? 256. : 1.;
     const size_t per_worker = size_t(rhs) * k * k;
     constexpr uint32_t tile = 512;
     const int workers = std::min(8u, 1 + (components - 1) / tile);
@@ -27,11 +30,11 @@ namespace MetalCloverEnv {
       while (begin < end) {
         uint32_t count = std::min(tile, end - begin);
         for (uint32_t j = 0; j < k; ++j) {
-          auto *p = half + 2 * (size_t(j) * components + begin) * rhs;
+          auto *p = data + 2 * (size_t(j) * components + begin) * rhs;
           for (uint32_t i = 0; i < count; ++i) {
             for (uint32_t r = 0; r < rhs; ++r) {
-              block[(r * k + j) * tile + i] = {double(p[0]) / 256.,
-                                               double(p[1]) / 256.};
+              block[(r * k + j) * tile + i] = {double(p[0]) / scale,
+                                               double(p[1]) / scale};
               p += 2;
             }
           }

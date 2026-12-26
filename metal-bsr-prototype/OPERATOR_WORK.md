@@ -79,6 +79,16 @@ products only. For single-pass AMG, a fine step therefore counts three full
 products with the standard smoother or one with the simplified smoother,
 plus one full product at each restart refresh in either case.
 
+With [both smoothers simplified](results/m5-pro-amg-coarse/README.md), each
+L1 preconditioner application skips one 16 × 16 complex diagonal block per
+block row in each of two sparse products. That saves 2 × 2048 operations
+per block row and resident RHS in `coarse_flops`. Two residual differences
+and one update become one subtraction in the post-sweep product, saving
+another 2 × 2 × 16 in `local_vector_flops`. The total saving is 4160 per
+L1 block row, resident RHS and L1 step at fixed iteration counts. Both
+block inverse products, restriction and prolongation remain. L1 Arnoldi
+and refresh products count every stored block as before.
+
 A dense/coarse complex matrix multiply counts eight operations per matrix
 entry/RHS, including structural entries stored inside each sparse block.
 Diagonal kernels use their stored block dimension. Restriction and

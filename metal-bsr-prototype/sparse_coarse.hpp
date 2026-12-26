@@ -290,7 +290,9 @@ namespace MetalCloverEnv {
     double tol;
     id<MTLBuffer> rows, cols, coeff, diag, r, shadow, p, v, t, delta, tmp,
         scaled, partial, second, q;
-    std::array<id<MTLComputePipelineState>, 10> pipes;
+    // Optional slot 10 computes the off-diagonal part of a smoothing step.
+    std::array<id<MTLComputePipelineState>, 11> pipes{};
+    uint64_t off_diagonal_products = 0;
     bool tiled_pairs = false;
     struct BP {
       uint32_t components, parts, limit;
@@ -353,15 +355,23 @@ namespace MetalCloverEnv {
       }
     }
     void reset() {
-      calls = applications = iterations = padded_iterations = 0;
+      calls = applications = iterations = padded_iterations =
+          off_diagonal_products = 0;
       worst_true = 0;
     }
     void dispatch(id<MTLComputeCommandEncoder> enc, int pipe,
                   std::initializer_list<id<MTLBuffer>> bs, size_t n,
                   uint32_t mode = 0) {
-      if (pipe == 5)
-        m.work.coarse += uint64_t(a.col.size()) * a.bs * a.bs * rhs * 8;
-      else if (pipe == 6)
+      const bool sparse = pipe == 5 || pipe == 10;
+      if (sparse) {
+        auto blocks = a.col.size();
+        if (pipe == 10) {
+          blocks -= a.n / a.bs;
+          if (mode)
+            m.work.local_vector += uint64_t(a.n) * rhs * 2;
+        }
+        m.work.coarse += uint64_t(blocks) * a.bs * a.bs * rhs * 8;
+      } else if (pipe == 6)
         m.work.coarse += uint64_t(a.n) * a.bs * rhs * 8;
       else if (pipe == 7)
         m.work.local_vector += uint64_t(a.n) * rhs * 2;
@@ -371,7 +381,7 @@ namespace MetalCloverEnv {
         [enc setBuffer:b offset:0 atIndex:j];
         ++j;
       }
-      if (tiled_pairs && pipe == 5 && rhs % 2 == 0 && a.bs == 16)
+      if (tiled_pairs && sparse && rhs % 2 == 0 && a.bs == 16)
         n /= 4; // two adjacent matrix rows and two columns per thread
       bp.stage = sp.mode = mode;
       if (pipe < 5)
@@ -389,6 +399,15 @@ namespace MetalCloverEnv {
       ++applications;
       if (preconditioned)
         dispatch(enc, 6, {diag, tmp, y}, size_t(a.n) * rhs);
+    }
+    // A = D + E. Compute -Ex before restriction, or input - Ex before
+    // the post-solve. Full products still go through encode_product.
+    void smooth_product(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
+                        id<MTLBuffer> y, id<MTLBuffer> input) {
+      dispatch(enc, 10, {rows, cols, coeff, x, y, input ? input : x},
+               size_t(a.n) * rhs, input ? 1 : 0);
+      ++applications;
+      ++off_diagonal_products;
     }
     void encode_product(id<MTLComputeCommandEncoder> enc, id<MTLBuffer> x,
                         id<MTLBuffer> y) {

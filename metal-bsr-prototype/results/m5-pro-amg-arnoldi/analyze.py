@@ -44,10 +44,11 @@ def historical(L):
     return known
 
 
-def audit(out, L, *, smoother=False):
+def audit(out, L, *, smoother=False, coarse=False):
     """Validate individual solves in either the Arnoldi or the paired smoother sweep."""
-    modes = ("one", "simple") if smoother else MODES
-    control = "one" if smoother else "baseline"
+    smoother = smoother or coarse
+    modes = ("simple", "both") if coarse else ("one", "simple") if smoother else MODES
+    control = modes[0]
     base = out / f"L{L}"
     log = base.with_suffix(".log").read_text()
     check("device=Apple M5 Pro" in log and "FAIL " not in log, base)
@@ -58,9 +59,10 @@ def audit(out, L, *, smoother=False):
     grams = read(base.with_suffix(".gram.csv"))
     vm = read(base.with_suffix(".vm.csv"))
     if smoother:
+        previous = HERE.parent / "m5-pro-amg-smoother" if coarse else HERE
         prior = {(int(r["width"]), int(r["rhs"])): {r["solution_sha256"]}
-                 for r in read(HERE / f"L{L}.solutions.csv")
-                 if r["mode"] == "one" and r["gram"] == "0"}
+                 for r in read(previous / f"L{L}.solutions.csv")
+                 if r["mode"] == control and r["gram"] == "0"}
     else:
         prior = historical(L)
     by_key, hashes, stability = {}, {}, []
@@ -104,7 +106,7 @@ def audit(out, L, *, smoother=False):
 
         rs = for_call(trace, i)
         steps, cycles = int(t["fine_steps"]), int(t["cycles"])
-        check(int(t["schur"]) == (1 if mode == "simple" else 3)*steps + cycles and cycles > 0, prefix)
+        check(int(t["schur"]) == (1 if mode in ("simple", "both") else 3)*steps + cycles and cycles > 0, prefix)
         used = {(int(r["cycle"]), int(r["rhs"])): int(r["used"]) for r in rs}
         check(len(used) == len(rs) and all(1 <= j <= cycles and 0 <= r < w and
               1 <= k <= restart for (j, r), k in used.items()), prefix)

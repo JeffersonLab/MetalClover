@@ -10,8 +10,9 @@ let columns = ["L", "pion_MeV", "width", "mode", "seconds_per_rhs", "gflops"]
 precondition(!lines.isEmpty && columns.allSatisfy(lines[0].contains), "Expected AMG comparison.csv")
 let rows = lines.dropFirst().map { Dictionary(uniqueKeysWithValues: zip(lines[0], $0)) }
 let widths = [[1, 2, 4, 8, 16], [1, 2, 4, 6, 8], [1, 2, 4]]
-let modes = ["one", "simple"]
-let legends = ["Original fine smoother", "Simplified fine smoother"]
+let coarse = rows.contains { $0["mode"] == "both" }
+let modes = coarse ? ["simple", "both"] : ["one", "simple"]
+let legends = coarse ? ["Fine only", "Fine and first coarse grid"] : ["Original fine smoother", "Simplified fine smoother"]
 
 struct Axis {
     let low, high, step: Double
@@ -94,7 +95,8 @@ func marker(_ p: CGPoint, _ m: Int) {
 g.setFillColor(NSColor.white.cgColor)
 g.fill(CGRect(x: 0, y: 0, width: width, height: height))
 label("Single-pass AMG on Apple M5 Pro", 44, 45, 35, ink, true)
-label("Fine-grid smoother comparison   ·   FP64 residual target 10⁻¹²   ·   Setup excluded", 45, 88, 21, muted)
+let study = coarse ? "Simplified smoothing" : "Fine-grid smoother comparison"
+label(study + "   ·   FP64 residual target 10⁻¹²   ·   Setup excluded", 45, 88, 21, muted)
 for m in modes.indices {
     let x: CGFloat = 46 + 465 * CGFloat(m)
     line(point(x, 139), point(x + 58, 139), palette[m], 3, dashes[m])
@@ -173,7 +175,10 @@ for (i, lattice) in ["20", "24", "32"].enumerated() {
     label("RHS per batch", center, 955, 19, muted, true, 0.5)
 }
 line(point(44, 986), point(1396, 986), grid, 1.5)
-label("Time saved is relative to the original smoother. Nominal rates account for the lower operation count of the simplified smoother.",
+let note = coarse
+    ? "Time saved is relative to fine-only simplification. Negative values mean slower solves. Nominal rates exclude the skipped blocks."
+    : "Time saved is relative to the original smoother. Nominal rates account for the lower operation count of the simplified smoother."
+label(note,
       45, 1014, 17, muted)
 label("Time scales vary by lattice. Batch sizes are equally spaced. At 32³, batch 4 uses restart 3." +
       (missing ? "   × indicates a missing measurement." : ""), 45, 1049, 17, muted)

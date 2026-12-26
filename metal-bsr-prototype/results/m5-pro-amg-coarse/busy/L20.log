@@ -1,0 +1,72 @@
+SETUP L=20 restart=12 epoch=1798241404
+LDL_CLOVER seconds=2.78596 CPU_FP64_clover=cached_packed min_D=1.37215
+NEAR_NULL candidate=0 K=128 residual_reduction=0.0128991 Sv_over_v=0.0457301 seconds=13.3499
+NEAR_NULL candidate=1 K=128 residual_reduction=0.0126766 Sv_over_v=0.0443102 seconds=10.1774
+NEAR_NULL candidate=2 K=128 residual_reduction=0.0129902 Sv_over_v=0.0422145 seconds=9.48351
+NEAR_NULL candidate=3 K=128 residual_reduction=0.0128925 Sv_over_v=0.0455665 seconds=9.46459
+NEAR_NULL candidate=4 K=128 residual_reduction=0.012682 Sv_over_v=0.0422656 seconds=9.54987
+NEAR_NULL candidate=5 K=128 residual_reduction=0.012553 Sv_over_v=0.0460068 seconds=9.37388
+NEAR_NULL candidate=6 K=128 residual_reduction=0.0125357 Sv_over_v=0.0440821 seconds=10.7789
+NEAR_NULL candidate=7 K=128 residual_reduction=0.0126977 Sv_over_v=0.0455961 seconds=11.7217
+NEAR_NULL candidate=8 K=128 residual_reduction=0.012339 Sv_over_v=0.0457326 seconds=11.1108
+NEAR_NULL candidate=9 K=128 residual_reduction=0.0126378 Sv_over_v=0.0422824 seconds=10.3009
+NEAR_NULL candidate=10 K=128 residual_reduction=0.0121159 Sv_over_v=0.043593 seconds=10.1393
+NEAR_NULL candidate=11 K=128 residual_reduction=0.0124651 Sv_over_v=0.0447962 seconds=9.96838
+NEAR_NULL candidate=12 K=128 residual_reduction=0.0128189 Sv_over_v=0.0444325 seconds=9.93049
+NEAR_NULL candidate=13 K=128 residual_reduction=0.0121749 Sv_over_v=0.0429721 seconds=9.97921
+NEAR_NULL candidate=14 K=128 residual_reduction=0.0128263 Sv_over_v=0.045327 seconds=9.87489
+NEAR_NULL candidate=15 K=128 residual_reduction=0.0126377 Sv_over_v=0.0453364 seconds=10.5724
+NEAR_NULL candidate=16 K=128 residual_reduction=0.0126147 Sv_over_v=0.0457781 seconds=10.6148
+NEAR_NULL candidate=17 K=128 residual_reduction=0.0123535 Sv_over_v=0.0446128 seconds=9.68454
+NEAR_NULL candidate=18 K=128 residual_reduction=0.0119266 Sv_over_v=0.0457002 seconds=9.79136
+NEAR_NULL candidate=19 K=128 residual_reduction=0.013155 Sv_over_v=0.0466159 seconds=9.93572
+NEAR_NULL candidate=20 K=128 residual_reduction=0.0124355 Sv_over_v=0.0444877 seconds=9.61693
+NEAR_NULL candidate=21 K=128 residual_reduction=0.0122882 Sv_over_v=0.0475448 seconds=9.65736
+NEAR_NULL candidate=22 K=128 residual_reduction=0.012965 Sv_over_v=0.0452695 seconds=9.37729
+NEAR_NULL candidate=23 K=128 residual_reduction=0.0123554 Sv_over_v=0.0446781 seconds=9.53241
+NEAR_NULL_SVD seconds=247.459 compression_seconds=3.4389 candidates=24 retained=8 batch=0 pool_columns=24 energy_lower_bound=0.958638 energy=0.958638 minimum_energy=0.891538 minimum_rank_ratio=0.0551419 orthogonality=5.9952e-15
+READY L=20 device=Apple M5 Pro setup_s=272.103896458
+BEGIN call=1 width=1 mode=simple gram=0 epoch=1798241677
+RESULT call=1 width=1 mode=simple gram=0 s/RHS=23.001340542 GFLOP/s=319.486286498 steps=127 max_rel=4.64272248289e-13 epoch=1798241700
+BEGIN call=2 width=1 mode=both gram=0 epoch=1798241700
+RESULT call=2 width=1 mode=both gram=0 s/RHS=20.442284542 GFLOP/s=357.816636608 steps=127 max_rel=4.6038837363e-13 epoch=1798241721
+BEGIN call=3 width=1 mode=both gram=0 epoch=1798241721
+RESULT call=3 width=1 mode=both gram=0 s/RHS=23.807322083 GFLOP/s=307.241170338 steps=127 max_rel=4.6038837363e-13 epoch=1798241745
+BEGIN call=4 width=1 mode=simple gram=0 epoch=1798241745
+RESULT call=4 width=1 mode=simple gram=0 s/RHS=20.993196167 GFLOP/s=350.047358953 steps=127 max_rel=4.64272248289e-13 epoch=1798241766
+BEGIN call=5 width=1 mode=simple gram=1 epoch=1798241766
+RESULT call=5 width=1 mode=simple gram=1 s/RHS=20.047534542 GFLOP/s=366.559431976 steps=127 max_rel=4.64272248289e-13 epoch=1798241786
+BEGIN call=6 width=1 mode=both gram=1 epoch=1798241786
+RESULT call=6 width=1 mode=both gram=1 s/RHS=18.216933125 GFLOP/s=401.526944695 steps=127 max_rel=4.6038837363e-13 epoch=1798241804
+BEGIN call=7 width=2 mode=both gram=0 epoch=1798241805
+RESULT call=7 width=2 mode=both gram=0 s/RHS=11.647706896 GFLOP/s=636.470404546 steps=127 max_rel=4.788751409e-13 epoch=1798241828
+BEGIN call=8 width=2 mode=simple gram=0 epoch=1798241829
+RESULT call=8 width=2 mode=simple gram=0 s/RHS=13.549315229 GFLOP/s=550.180609602 steps=127 max_rel=4.78799302802e-13 epoch=1798241856
+BEGIN call=9 width=2 mode=simple gram=0 epoch=1798241856
+RESULT call=9 width=2 mode=simple gram=0 s/RHS=11.6753784585 GFLOP/s=638.486413 steps=127 max_rel=4.78799302802e-13 epoch=1798241879
+BEGIN call=10 width=2 mode=both gram=0 epoch=1798241880
+RESULT call=10 width=2 mode=both gram=0 s/RHS=13.302126375 GFLOP/s=557.310952485 steps=127 max_rel=4.788751409e-13 epoch=1798241906
+BEGIN call=11 width=4 mode=simple gram=0 epoch=1798241908
+RESULT call=11 width=4 mode=simple gram=0 s/RHS=14.7898869478 GFLOP/s=506.537720839 steps=127 max_rel=4.78799302802e-13 epoch=1798241967
+BEGIN call=12 width=4 mode=both gram=0 epoch=1798241967
+RESULT call=12 width=4 mode=both gram=0 s/RHS=19.7778612917 GFLOP/s=376.860609068 steps=127 max_rel=4.788751409e-13 epoch=1798242046
+BEGIN call=13 width=4 mode=both gram=0 epoch=1798242047
+RESULT call=13 width=4 mode=both gram=0 s/RHS=14.6379328332 GFLOP/s=509.190535125 steps=127 max_rel=4.788751409e-13 epoch=1798242106
+BEGIN call=14 width=4 mode=simple gram=0 epoch=1798242106
+RESULT call=14 width=4 mode=simple gram=0 s/RHS=8.71669794775 GFLOP/s=859.457981783 steps=127 max_rel=4.78799302802e-13 epoch=1798242141
+BEGIN call=15 width=8 mode=both gram=0 epoch=1798242144
+RESULT call=15 width=8 mode=both gram=0 s/RHS=15.3887660938 GFLOP/s=494.860116055 steps=129 max_rel=4.788751409e-13 epoch=1798242267
+BEGIN call=16 width=8 mode=simple gram=0 epoch=1798242268
+RESULT call=16 width=8 mode=simple gram=0 s/RHS=11.5154102605 GFLOP/s=665.339449142 steps=129 max_rel=4.78799302802e-13 epoch=1798242360
+BEGIN call=17 width=8 mode=simple gram=0 epoch=1798242361
+RESULT call=17 width=8 mode=simple gram=0 s/RHS=10.5806959479 GFLOP/s=724.116519093 steps=129 max_rel=4.78799302802e-13 epoch=1798242446
+BEGIN call=18 width=8 mode=both gram=0 epoch=1798242446
+RESULT call=18 width=8 mode=both gram=0 s/RHS=11.3612912082 GFLOP/s=670.283547487 steps=129 max_rel=4.788751409e-13 epoch=1798242537
+BEGIN call=19 width=16 mode=simple gram=0 epoch=1798242541
+RESULT call=19 width=16 mode=simple gram=0 s/RHS=30.6323538541 GFLOP/s=253.326519068 steps=130 max_rel=4.78799302802e-13 epoch=1798243031
+BEGIN call=20 width=16 mode=both gram=0 epoch=1798243033
+RESULT call=20 width=16 mode=both gram=0 s/RHS=21.7159099245 GFLOP/s=355.157164262 steps=130 max_rel=4.788751409e-13 epoch=1798243381
+BEGIN call=21 width=16 mode=both gram=0 epoch=1798243383
+RESULT call=21 width=16 mode=both gram=0 s/RHS=21.8971017214 GFLOP/s=352.21834772 steps=130 max_rel=4.788751409e-13 epoch=1798243733
+BEGIN call=22 width=16 mode=simple gram=0 epoch=1798243735
+RESULT call=22 width=16 mode=simple gram=0 s/RHS=21.4991359766 GFLOP/s=360.944159858 steps=130 max_rel=4.78799302802e-13 epoch=1798244078

@@ -19,7 +19,8 @@ def work_check(out, L):
         k = {name: int(v) for name, v in counts.items()}
         w, f, c, cycles, outer = (int(t[name]) for name in
                                   ("width", "fine_steps", "coarse_steps", "cycles", "outer"))
-        simple = t["mode"] == "simple"
+        simple = t["mode"] in ("simple", "both")
+        both = t["mode"] == "both"
         where = (L, w, t["mode"], k["call"])
         check(k["call"] == int(t["call"]) and k["schur"] == int(t["schur"]), where)
         check(k["two_hop"] == (2*f if simple else 0), where)
@@ -28,24 +29,34 @@ def work_check(out, L):
         n1, n2 = k["n1"], k["n2"]
         refresh = k["level1_products"] - 3*c
         check(refresh > 0 and k["transfer"] == 128*w*(n0*f+n1*c), where)
+        if "off_diagonal" in k:
+            skipped = k["off_diagonal"]
+            check(skipped == (2*c if both else 0), where)
+            # Each retained 16 x 16 complex block has 2048 nominal FLOPs.
+            # Count both odd LDL solves and all padded bottom BiCGStab slots.
+            blocks = k["blocks1"] * k["level1_products"] - (n1//16)*skipped
+            bottom = (2*k["bottom_limit"]+1)*c*(2048*k["blocks2"] + 128*n2)
+            expected = w*(1008*sites*f + 2048*blocks + 256*n1*c + bottom)
+            check(k["coarse"] == expected, (where, "coarse", k["coarse"], expected))
         # Complex adds/differences at the fine, intermediate and bottom levels.
         expected = 2*w*(n0*(2*outer + cycles + (2 if simple else 4)*f)
-                        + n1*(4*c + refresh) + n2*c)
+                        + n1*((2 if both else 4)*c + refresh) + n2*c)
         check(k["local"] == expected, (where, "local", k["local"], expected))
         check(sum(k[x] for x in ("fine", "coarse", "transfer", "local")) == int(t["nominal_flops"]), where)
     return calls
 
 
-def field(out, L):
-    samples, stability = audit(out, L, smoother=True)
+def field(out, L, *, coarse=False):
+    modes = ("simple", "both") if coarse else MODES
+    samples, stability = audit(out, L, smoother=True, coarse=coarse)
     calls = work_check(out, L)
     rows = []
     for index, w in enumerate(WIDTHS[L]):
-        order = MODES[::-1] if index % 2 else MODES
+        order = modes[::-1] if index % 2 else modes
         timed = [t for t in calls if int(t["width"]) == w and t["gram"] == "0"]
         check(tuple(t["mode"] for t in timed) == order + order[::-1], (L, w, "pair order"))
         pair = {}
-        for mode in MODES:
+        for mode in modes:
             a, b = [samples[w, mode, s] for s in ("timed", "repeat")]
             keys = ("restart", "fine_steps", "coarse_steps", "schur", "cycles", "outer",
                     "mean_krylov", "tf_per_rhs", "restart_checks", "historical_matches")
@@ -63,7 +74,7 @@ def field(out, L):
                               max_qr_relative_gap=max(a["max_qr_relative_gap"], b["max_qr_relative_gap"]),
                               residual_s_per_rhs=mean(v["residual_s_per_rhs"] for v in (a,b)),
                               system_swapout_GiB=sum(v["system_swapout_GiB"] for v in (a,b)))
-        control, simple = pair.values()
+        control, variant = pair.values()
         for mode, row in pair.items():
             if w == 1:
                 row["speedup_vs_scalar"] = 1.
@@ -75,8 +86,8 @@ def field(out, L):
                 row[label] = 100*(1-row[col]/control[col])
             rows.append(row)
         print(f"{L:2d} {w:2d}", *(f"{v['seconds_per_rhs']:7.3f}s {v['gflops']:6.1f}G" for v in pair.values()),
-              f"saved {simple['saved_pct']:5.1f}% ({simple['first_saved_pct']:.1f}, {simple['second_saved_pct']:.1f})",
-              f"steps {control['fine_steps']}/{simple['fine_steps']}")
+              f"saved {variant['saved_pct']:5.1f}% ({variant['first_saved_pct']:.1f}, {variant['second_saved_pct']:.1f})",
+              f"steps {control['fine_steps']}/{variant['fine_steps']}")
     return rows, stability
 
 

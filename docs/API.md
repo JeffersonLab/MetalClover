@@ -209,6 +209,21 @@ sum into the odd diagonal solve. This changes rounding in the half-precision
 preconditioner. The FP32 fine FGMRES operator, residual refreshes and FP64
 acceptance test are unchanged. Check convergence on each new field.
 
+### Simplified coarse smoother
+
+Use `METALCLOVER_AMG_SMOOTHER=both` in place of `simple` above to simplify
+the fine grid **and** the first coarse grid (L1). The selector has three
+values, with `standard` still the default and `simple` still fine-only.
+
+On L1, let `D` contain the full diagonal blocks of the Galerkin matrix
+and `E` the remaining signed blocks. The simplified pre-sweep restricts
+`-E z` after the initial block Jacobi solve. The post-sweep computes
+`D⁻¹(r - E z)` with the prolonged correction included in `z`. Both products
+skip the diagonal blocks. The FP16 matrix and inverse are rounded separately
+and the kernels accumulate in FP32. The L1 FGMRES operator, its residual
+refreshes and the bottom BiCGStab solve still use their full matrices.
+See [paired M5 Pro timings and stability checks](../metal-bsr-prototype/results/m5-pro-amg-coarse/README.md).
+
 ### Right-hand sides and outputs
 
 Each pointer passed to a solve denotes one complete scalar-RHS field. Array
