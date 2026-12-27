@@ -1,0 +1,25 @@
+QDP use OpenMP threading. We have 12 threads
+Affinity reporting not implemented for this architecture
+Initialize done
+u0 is 1
+Lattice initialized:
+  problem size = 20 20 20 256
+  layout size = 10 20 20 256
+  logical machine size = 1 1 1 1
+  subgrid size = 20 20 20 256
+  total number of nodes = 1
+  total volume = 2048000
+  subgrid volume = 2048000
+Initializing QDPDefaultAllocator.
+Finished init of RNG
+Finished lattice layout
+NATIVE original_UnprecCloverLinOp probe_relative=0
+CHECK rhs=0 method=metal-mg original_full_FP64_relative=4.0139274622119227e-13
+CHECK rhs=1 method=metal-mg original_full_FP64_relative=4.8588951339449716e-13
+CHECK rhs=2 method=metal-mg original_full_FP64_relative=3.6799335517525757e-13
+CHECK rhs=3 method=metal-mg original_full_FP64_relative=3.2229316094332347e-13
+CHECK rhs=4 method=metal-mg original_full_FP64_relative=4.3616243089275968e-13
+CHECK rhs=5 method=metal-mg original_full_FP64_relative=4.2550779247134484e-13
+CHECK rhs=6 method=metal-mg original_full_FP64_relative=3.7440240697490731e-13
+CHECK rhs=7 method=metal-mg original_full_FP64_relative=3.5953461069441913e-13
+PASS original Chroma FP64 verification peak_RSS_GiB=10.198806762695312

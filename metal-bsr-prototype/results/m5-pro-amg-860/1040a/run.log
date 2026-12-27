@@ -1,0 +1,78 @@
+QDP use OpenMP threading. We have 12 threads
+Affinity reporting not implemented for this architecture
+Initialize done
+u0 is 1
+Lattice initialized:
+  problem size = 32 32 32 256
+  layout size = 16 32 32 256
+  logical machine size = 1 1 1 1
+  subgrid size = 32 32 32 256
+  total number of nodes = 1
+  total volume = 8388608
+  subgrid volume = 8388608
+Initializing QDPDefaultAllocator.
+Finished init of RNG
+Finished lattice layout
+ACTION mass=-0.085999999999999993 xi0=4.2999999999999998 nu=1.2649999999999999 cR=1.5893272254981201 cT=0.90278359177209799 rho=0.14000000000000001 steps=2
+Single Precision Read
+QIO_read_finished
+LIME gauge read and QIO checksum checked
+Chroma gaugeStartup FP64 reunitarization complete
+STOUT step=1 complete
+STOUT step=2 complete
+SETUP L=32 restart=8 epoch=1798339946
+LDL_CLOVER seconds=5.3627049160000002 CPU_FP64_clover=cached_packed min_D=1.3299488178611596
+NEAR_NULL candidate=0 K=128 residual_reduction=0.031275290414515079 Sv_over_v=0.053778794086321496 seconds=24.203392874999999
+NEAR_NULL candidate=1 K=128 residual_reduction=0.029957095122302876 Sv_over_v=0.053867164655545641 seconds=24.147493291
+NEAR_NULL candidate=2 K=128 residual_reduction=0.031147681280713154 Sv_over_v=0.055127333017279005 seconds=26.341797415999999
+NEAR_NULL candidate=3 K=128 residual_reduction=0.030420467261660419 Sv_over_v=0.05349705409881908 seconds=25.175448290999999
+NEAR_NULL candidate=4 K=128 residual_reduction=0.030941173322843945 Sv_over_v=0.054340399740733063 seconds=26.559333250000002
+NEAR_NULL candidate=5 K=128 residual_reduction=0.03095815237080396 Sv_over_v=0.05365868950051346 seconds=28.243517958999998
+NEAR_NULL candidate=6 K=128 residual_reduction=0.031034732381460602 Sv_over_v=0.054130755125000075 seconds=27.352133250000001
+NEAR_NULL candidate=7 K=128 residual_reduction=0.031019349954286218 Sv_over_v=0.053775768244335914 seconds=28.362055375000001
+NEAR_NULL candidate=8 K=128 residual_reduction=0.030924155776381509 Sv_over_v=0.053292989648420844 seconds=28.497007125
+NEAR_NULL candidate=9 K=128 residual_reduction=0.030984474591226368 Sv_over_v=0.05402968133992133 seconds=25.206884208999998
+NEAR_NULL candidate=10 K=128 residual_reduction=0.030118958506429289 Sv_over_v=0.054429896603793271 seconds=24.512829666999998
+NEAR_NULL candidate=11 K=128 residual_reduction=0.031056471460536691 Sv_over_v=0.053509303800405944 seconds=24.416833832999998
+NEAR_NULL_CARRY generated=13 retained=9 represented_energy=12.85835622231971 fraction=0.98910432479157784
+NEAR_NULL candidate=12 K=128 residual_reduction=0.030611810240049268 Sv_over_v=0.054346991263823426 seconds=28.488645792
+NEAR_NULL candidate=13 K=128 residual_reduction=0.031090893272986624 Sv_over_v=0.053978131486042309 seconds=26.690407917000002
+NEAR_NULL candidate=14 K=128 residual_reduction=0.030209912330835257 Sv_over_v=0.054142926485277965 seconds=26.444273333999998
+NEAR_NULL candidate=15 K=128 residual_reduction=0.030937439792423291 Sv_over_v=0.05360132263437431 seconds=26.784824791999998
+NEAR_NULL_CARRY generated=17 retained=9 represented_energy=16.679204675084449 fraction=0.98937313075536715
+NEAR_NULL candidate=16 K=128 residual_reduction=0.030531526695571177 Sv_over_v=0.052927226091555639 seconds=29.421180458999999
+NEAR_NULL candidate=17 K=128 residual_reduction=0.030318958431575064 Sv_over_v=0.054425586939359068 seconds=26.619577499999998
+NEAR_NULL candidate=18 K=128 residual_reduction=0.03085688097508461 Sv_over_v=0.054000783517764168 seconds=26.667622542
+NEAR_NULL candidate=19 K=128 residual_reduction=0.030875418067262475 Sv_over_v=0.054148776652457611 seconds=26.632257584000001
+NEAR_NULL_CARRY generated=21 retained=9 represented_energy=20.488406569722937 fraction=0.99077343117740446
+NEAR_NULL candidate=20 K=128 residual_reduction=0.030709094385039302 Sv_over_v=0.05339764640504735 seconds=29.786452000000001
+NEAR_NULL candidate=21 K=128 residual_reduction=0.031047010323898144 Sv_over_v=0.05387803583592974 seconds=26.600088333999999
+NEAR_NULL candidate=22 K=128 residual_reduction=0.031223559532500281 Sv_over_v=0.054610362066004635 seconds=27.227321624999998
+NEAR_NULL candidate=23 K=128 residual_reduction=0.031560319201734528 Sv_over_v=0.053011072112182277 seconds=27.622603874999999
+NEAR_NULL_SVD seconds=645.60807975 compression_seconds=3.5996807909999999 candidates=24 retained=8 batch=4 pool_columns=13 energy_lower_bound=0.96500972191140721 energy=0.98602828836087397 minimum_energy=0.95452141369592602 minimum_rank_ratio=0.036194928075635555 orthogonality=6.8833829849199011e-15
+READY L=32 device=Apple M5 Pro setup_s=693.168343916
+FACTORED L=32 slices=32 slice_dofs=1024 entries=161480704 fp32_s=3.588765835 pack_s=0.036185957
+PROBE width=2 mode=bicg rel=0.0863638483164
+PROBE width=2 mode=cr32 rel=1.98298632347e-06
+PROBE width=2 mode=cr16 rel=0.000389781739868
+BEGIN call=1 width=2 mode=cr16 gram=0 epoch=1798340645
+RESULT call=1 width=2 mode=cr16 s/RHS=58.363438375 fine=210 coarse=1323 max_rel=4.8186709135e-13 epoch=1798340762
+BEGIN call=2 width=2 mode=bicg gram=0 epoch=1798340763
+RESULT call=2 width=2 mode=bicg s/RHS=57.4097405 fine=213 coarse=1472 max_rel=4.70984066936e-13 epoch=1798340878
+BEGIN call=3 width=2 mode=cr32 gram=0 epoch=1798340879
+RESULT call=3 width=2 mode=cr32 s/RHS=54.538874125 fine=210 coarse=1323 max_rel=4.81859008072e-13 epoch=1798340989
+BEGIN call=4 width=2 mode=cr32 gram=0 epoch=1798340990
+RESULT call=4 width=2 mode=cr32 s/RHS=56.262591542 fine=210 coarse=1323 max_rel=4.81859008072e-13 epoch=1798341103
+BEGIN call=5 width=2 mode=bicg gram=0 epoch=1798341104
+RESULT call=5 width=2 mode=bicg s/RHS=61.334905771 fine=213 coarse=1472 max_rel=4.70984066936e-13 epoch=1798341227
+BEGIN call=6 width=2 mode=cr16 gram=0 epoch=1798341228
+RESULT call=6 width=2 mode=cr16 s/RHS=57.2203364375 fine=210 coarse=1323 max_rel=4.8186709135e-13 epoch=1798341343
+BEGIN call=7 width=2 mode=cr16 gram=1 epoch=1798341345
+RESULT call=7 width=2 mode=cr16 s/RHS=70.120391271 fine=210 coarse=1323 max_rel=4.8186709135e-13 epoch=1798341485
+CHECK mode=bicg rhs=0 method=metal-mg original_full_FP64_relative=3.5969543186e-13
+CHECK mode=bicg rhs=1 method=metal-mg original_full_FP64_relative=4.71215684996e-13
+CHECK mode=cr32 rhs=0 method=metal-mg original_full_FP64_relative=4.73803555003e-13
+CHECK mode=cr32 rhs=1 method=metal-mg original_full_FP64_relative=4.82086684052e-13
+CHECK mode=cr16 rhs=0 method=metal-mg original_full_FP64_relative=4.73839580539e-13
+CHECK mode=cr16 rhs=1 method=metal-mg original_full_FP64_relative=4.82095791522e-13
+PASS original Chroma FP64 verification peak_RSS_GiB=44.003036499

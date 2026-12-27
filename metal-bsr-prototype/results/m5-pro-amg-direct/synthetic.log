@@ -1,0 +1,21 @@
+T 2 s 3 relative 7.43145e-08
+T 4 s 6 relative 1.43058e-07
+cgetrf info=1 t=4 slice=1
+nonfinite cyclic factor at t=4 slice=0
+non-neighboring L2 time slices
+T 8 s 6 relative 1.25154e-07
+cgetrf info=1 t=8 slice=1
+nonfinite cyclic factor at t=8 slice=0
+non-neighboring L2 time slices
+T 16 s 16 relative 2.46913e-07
+cgetrf info=1 t=16 slice=1
+nonfinite cyclic factor at t=16 slice=0
+non-neighboring L2 time slices
+T 32 s 32 relative 3.55596e-07
+cgetrf info=1 t=32 slice=1
+nonfinite cyclic factor at t=32 slice=0
+non-neighboring L2 time slices
+T 64 s 32 relative 3.55553e-07
+cgetrf info=1 t=64 slice=1
+nonfinite cyclic factor at t=64 slice=0
+non-neighboring L2 time slices

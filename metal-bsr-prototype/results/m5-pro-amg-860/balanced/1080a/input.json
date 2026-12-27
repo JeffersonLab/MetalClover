@@ -1,0 +1,31 @@
+{
+  "gauge": "szscl21_32_256_b1p50_t_x4p300_um0p0860_sm0p0743_n1p265_cfg_1080a.lime",
+  "gauge_bytes": 2415945160,
+  "shape": [
+    32,
+    32,
+    32,
+    256
+  ],
+  "Mass": "-0.0860",
+  "boundary": "1 1 1 -1",
+  "agreeing_header_actions": 3,
+  "action_sha256": "02d7969a5e9d3fd4a254bb69692e921e85bd1ff4f6e9417b6fabad05069d189a",
+  "scidac_checksum": {
+    "version": "1.0",
+    "suma": "a4e2b26a",
+    "sumb": "832b43c4"
+  },
+  "qio_checksum_verified": true,
+  "cfg": "1080a",
+  "kind": "pair",
+  "times": [
+    252,
+    28
+  ],
+  "gauge_sha256": "1b55f24ab1c38ba632ed7d1722094a75d5c115a9c1ebdbe0e2278a173ee48a96",
+  "driver_sha256": "a6a0291ba429a3425069a37bc86ed95ea83e16068f43849e838e37f64deacc55",
+  "shader_sha256": "8cf3effc8de4b3c620fddbfe79d2e5e338203df8eb4f10e9ba9b278b38ec032a",
+  "in_memory": true,
+  "balanced": true
+}
